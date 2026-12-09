@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { generateExpenseAttachmentsPDF } from '../../lib/expenseAttachmentsPdf'
+import { combinedPdfDocuments } from './captureRules'
 import { useNetworkStatus } from '../../hooks/useNetworkStatus'
 import { paymentFromReceipt } from '../../lib/paymentModes'
 import { AiContentNote } from '../shared/AiContentBadge'
@@ -5,17 +8,32 @@ import { AiContentNote } from '../shared/AiContentBadge'
 const PAYMENT_LABELS = {
   upi: 'UPI',
   bank_sms: 'Bank SMS',
-  card: 'Card Payment',
+  card: 'Bank or card',
   cash: 'Cash',
 }
 
-export default function ConfirmationScreen({ receiptExtracted, paymentData, matchedAmount, singleDocument, capturedOffline, onContinue, onQuickSave, quickSaving, quickSaveError, onRetake, aiContent }) {
+export default function ConfirmationScreen({ receiptExtracted, paymentData, matchedAmount, singleDocument, capturedOffline, onContinue, onQuickSave, quickSaving, quickSaveError, onRetake, aiContent, receiptBase64, paymentBase64 }) {
   const { isOnline } = useNetworkStatus()
   const isOffline = capturedOffline || !isOnline
   // OCR ran (we're not offline) but came back with neither of the two most
   // important fields — worth telling the person plainly rather than letting
   // two quiet "Not detected" rows speak for themselves.
   const nothingExtracted = !isOffline && !receiptExtracted?.amount && !receiptExtracted?.vendor
+
+  // The receipt and the proof of payment as one PDF, built from what was just captured (the two files stay stored separately).
+  const hasDocuments = !!(receiptBase64 || paymentBase64)
+  const [pdfUrl, setPdfUrl] = useState(null)
+  const [pdfFailed, setPdfFailed] = useState(false)
+  useEffect(() => {
+    if (!hasDocuments) return
+    let gone = false
+    let url = null
+    generateExpenseAttachmentsPDF({ documents: combinedPdfDocuments(receiptBase64, paymentBase64) })
+      .then((blob) => { if (gone) return; url = URL.createObjectURL(blob); setPdfUrl(url) })
+      .catch(() => { if (!gone) setPdfFailed(true) })
+    return () => { gone = true; if (url) URL.revokeObjectURL(url) }
+  }, [hasDocuments, receiptBase64, paymentBase64])
+  const pdfState = !hasDocuments || pdfFailed ? 'failed' : pdfUrl ? 'ready' : 'loading'
 
   function buildContinueData() {
     return {
@@ -51,7 +69,17 @@ export default function ConfirmationScreen({ receiptExtracted, paymentData, matc
   ]
 
   return (
-    <div>
+    <div className="confirm-grid">
+      <aside className="confirm-pdf" style={{ minWidth: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>Receipt and proof of payment, one PDF</div>
+          {pdfUrl && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px', color: 'var(--action)', textDecoration: 'underline' }}>Open in new tab</a>}
+        </div>
+        {pdfState === 'ready' && pdfUrl && <iframe className="confirm-pdf-frame" title="Receipt and proof of payment, one PDF" src={pdfUrl} style={{ width: '100%', height: '70vh', border: '1px solid var(--taupe-200)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)' }} />}
+        {pdfState === 'loading' && <div role="status" style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Preparing the combined PDF</div>}
+        {pdfState === 'failed' && <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>The combined PDF could not be shown here. Your documents are saved.</div>}
+      </aside>
+      <div style={{ minWidth: 0 }}>
       <div style={{ fontSize: '20px', fontWeight: 500, color: 'var(--text)', marginBottom: '20px' }}>
         Documents saved
       </div>
@@ -146,6 +174,7 @@ export default function ConfirmationScreen({ receiptExtracted, paymentData, matc
           )}
         </>
       )}
+      </div>
     </div>
   )
 }

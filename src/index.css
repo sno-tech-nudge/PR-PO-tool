@@ -13,6 +13,17 @@ body {
   color: var(--text);
 }
 
+/* One-screen capture: receipt and proof of payment side by side, stacked on phones. */
+.capture-grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+.confirm-grid { display: grid; gap: 24px; grid-template-columns: 1fr; }
+.confirm-pdf-frame { display: none; }
+@media (min-width: 760px) {
+  .capture-grid { grid-template-columns: 1fr 1fr; }
+  .confirm-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); }
+  .confirm-pdf { order: -1; }
+  .confirm-pdf-frame { display: block; }
+}
+
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
