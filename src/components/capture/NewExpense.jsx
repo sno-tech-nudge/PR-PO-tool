@@ -1,21 +1,18 @@
 import { hashBlob } from '../../lib/receiptHash'
 import { aiContentFlag } from '../../lib/aiContent'
 import { useState, useEffect, useRef } from 'react'
-import Step1Receipt from './Step1Receipt'
-import Step2Payment from './Step2Payment'
+import CaptureStep from './CaptureStep'
 import CrossValidation from './CrossValidation'
 import ConfirmationScreen from './ConfirmationScreen'
 import BulkAddExpenses from '../layer2/BulkAddExpenses'
 import { useNetworkStatus } from '../../hooks/useNetworkStatus'
 import { supabase } from '../../lib/supabase'
 import { saveToQueue, getUnsynced, markSynced } from '../../lib/offlineQueue'
-import { detectUPI } from '../../lib/claude'
+import { crossAmounts, crossPhase, isCompleteUpi } from './captureRules'
 import { insertExpenseDetails, buildQuickSaveExpensePayload } from '../../lib/expenseDetailsSave'
 
 const STEPS = {
   STEP1: 'step1',
-  STEP2: 'step2',
-  UPI_PROMPT: 'upi_prompt',
   CROSS_VALIDATION: 'cross_validation',
   CONFIRMATION: 'confirmation',
 }
@@ -71,58 +68,34 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
     return new Blob([arr], { type: mimeType })
   }
 
-  async function handleStep1Complete(data) {
-    setReceiptData(data)
-
-    // Check if Step 1 document is already a complete UPI screenshot
-    // If so, skip Step 2 entirely — it already has all the info we need
-    if (data?.base64) {
-      try {
-        const upi = await detectUPI(data.base64)
-        if (upi?.is_upi && upi?.has_vendor_info) {
-          const syntheticPayment = { base64: data.base64, paymentType: 'upi', upiData: upi }
-          setPaymentData(syntheticPayment)
-          setSingleDocument(true)
-          await saveOrUpload(syntheticPayment, null, true)
-          setStep(STEPS.CONFIRMATION)
-          return
-        }
-      } catch {
-        // If detection fails, continue to Step 2 normally
-      }
-    }
-
-    setStep(STEPS.STEP2)
-  }
-
-  async function handleStep2Complete(data) {
+  // Both documents arrive together. Cash and a complete UPI screen save straight away; otherwise the two amounts
+  // are compared: equal (within the tolerance) goes straight on, a difference or an unreadable amount asks first.
+  async function handleCaptureComplete(rData, data) {
+    setReceiptData(rData)
     setPaymentData(data)
-    const upiData = data.upiData
 
     if (data.paymentType === 'cash') {
-      await saveOrUpload(data, null, false)
+      await saveOrUpload(data, null, false, rData)
       setStep(STEPS.CONFIRMATION)
       return
     }
 
-    if (upiData?.is_upi && upiData?.has_vendor_info) {
-      // UPI screenshot already has all details — auto treat as single document, no prompt needed
+    if (isCompleteUpi(data.upiData)) {
+      // The UPI screenshot already has all the details, so it also counts as the single document.
       setSingleDocument(true)
-      await saveOrUpload(data, null, true)
+      await saveOrUpload(data, null, true, rData)
       setStep(STEPS.CONFIRMATION)
       return
     }
 
-    setStep(STEPS.CROSS_VALIDATION)
-  }
+    const { receiptAmount, paymentAmount } = crossAmounts(rData.extracted, data)
+    if (crossPhase(receiptAmount, paymentAmount) === 'match') {
+      setMatchedAmount(receiptAmount)
+      await saveOrUpload(data, { matchedAmount: receiptAmount, amountsMatch: true }, false, rData)
+      setStep(STEPS.CONFIRMATION)
+      return
+    }
 
-  async function handleUpiSingleDoc() {
-    setSingleDocument(true)
-    await saveOrUpload(paymentData, null, true)
-    setStep(STEPS.CONFIRMATION)
-  }
-
-  function handleUpiKeepBoth() {
     setStep(STEPS.CROSS_VALIDATION)
   }
 
@@ -132,14 +105,15 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
     setStep(STEPS.CONFIRMATION)
   }
 
-  async function saveOrUpload(pData, validationResult, isSingle) {
+  // rData is passed in because state has not caught up yet when the capture step completes.
+  async function saveOrUpload(pData, validationResult, isSingle, rData = receiptData) {
     const offline = !isOnline
     setCapturedOffline(offline)
 
     if (offline) {
       await saveToQueue({
         id: crypto.randomUUID(),
-        receipt_base64: receiptData?.base64 ?? null,
+        receipt_base64: rData?.base64 ?? null,
         payment_base64: pData?.base64 ?? null,
         receipt_type: 'receipt',
         payment_type: pData?.paymentType ?? null,
@@ -154,12 +128,12 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
       let receiptPath = null
       let paymentPath = null
       let receiptHash = null
-      const flag = await aiContentFlag(receiptData?.file, receiptData?.extracted)
+      const flag = await aiContentFlag(rData?.file, rData?.extracted)
       setAiFlag(flag)
 
-      if (receiptData?.base64) {
+      if (rData?.base64) {
         receiptPath = `captures/${ts}-receipt.jpg`
-        const blob = base64ToBlob(receiptData.base64, 'image/jpeg')
+        const blob = base64ToBlob(rData.base64, 'image/jpeg')
         const { error } = await supabase.storage.from('expense-documents').upload(receiptPath, blob)
         if (error) throw error
         receiptHash = await hashBlob(blob)
@@ -177,16 +151,16 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
         receipt_hash: receiptHash,
         ai_content_flag: flag,
         payment_storage_path: paymentPath,
-        receipt_extracted_amount: receiptData?.extracted?.amount ?? null,
-        receipt_extracted_vendor: receiptData?.extracted?.vendor ?? null,
-        receipt_extracted_date: receiptData?.extracted?.date ?? null,
+        receipt_extracted_amount: rData?.extracted?.amount ?? null,
+        receipt_extracted_vendor: rData?.extracted?.vendor ?? null,
+        receipt_extracted_date: rData?.extracted?.date ?? null,
         payment_extracted_amount: pData?.upiData?.amount ?? null,
         payment_extracted_transaction_id: pData?.upiData?.transaction_id ?? null,
         payment_is_upi: pData?.upiData?.is_upi ?? false,
         payment_app: pData?.upiData?.payment_app ?? null,
         amounts_match: validationResult?.amountsMatch ?? null,
         amount_choice: validationResult?.amountChoice ?? null,
-        quality_override: receiptData?.qualityOverride ?? false,
+        quality_override: rData?.qualityOverride ?? false,
         captured_offline: false,
         single_document: isSingle,
         status: 'captured',
@@ -195,7 +169,7 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
     } catch {
       await saveToQueue({
         id: crypto.randomUUID(),
-        receipt_base64: receiptData?.base64 ?? null,
+        receipt_base64: rData?.base64 ?? null,
         payment_base64: pData?.base64 ?? null,
         receipt_type: 'receipt',
         payment_type: pData?.paymentType ?? null,
@@ -245,7 +219,7 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
   }
 
   return (
-    <div style={{ maxWidth: '480px', margin: '0 auto', padding: '20px', width: '100%' }}>
+    <div style={{ maxWidth: step === STEPS.STEP1 ? '920px' : step === STEPS.CONFIRMATION ? '1040px' : '480px', margin: '0 auto', padding: '20px', width: '100%' }}>
       {syncNotification && (
         <div style={{
           position: 'fixed', bottom: '20px', left: '50%', transform: 'translateX(-50%)',
@@ -277,53 +251,7 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
       )}
 
       {step === STEPS.STEP1 && (
-        <Step1Receipt onComplete={handleStep1Complete} />
-      )}
-
-      {step === STEPS.STEP2 && (
-        <Step2Payment
-          receiptExtracted={receiptData?.extracted}
-          onComplete={handleStep2Complete}
-          onBack={() => setStep(STEPS.STEP1)}
-        />
-      )}
-
-      {step === STEPS.UPI_PROMPT && (
-        <div>
-          <div style={{
-            position: 'fixed', inset: 0, background: 'rgba(54, 32, 26,0.5)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 40, padding: '20px',
-          }}>
-            <div style={{ background: 'var(--surface-card)', padding: '24px', maxWidth: '360px', width: '100%', borderRadius: 'var(--radius-sm)' }}>
-              <div style={{ fontSize: '15px', fontWeight: 500, color: 'var(--text)', marginBottom: '8px' }}>
-                This could work as both documents
-              </div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px' }}>
-                This UPI screenshot contains vendor information. You may not need a separate receipt.
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <button
-                  onClick={handleUpiSingleDoc}
-                  style={{
-                    width: '100%', height: '44px', background: 'var(--action)', color: 'var(--surface-card)',
-                    border: 'none', fontSize: '14px', fontWeight: 500, cursor: 'pointer', borderRadius: 'var(--radius-sm)',
-                  }}
-                >
-                  Use as single document
-                </button>
-                <button
-                  onClick={handleUpiKeepBoth}
-                  style={{
-                    width: '100%', height: '44px', border: '1px solid var(--taupe-200)', background: 'var(--surface-card)',
-                    color: 'var(--text)', fontSize: '14px', fontWeight: 500, cursor: 'pointer', borderRadius: 'var(--radius-sm)',
-                  }}
-                >
-                  Keep both documents
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <CaptureStep initialReceipt={receiptData} initialPayment={paymentData} onComplete={handleCaptureComplete} />
       )}
 
       {step === STEPS.CROSS_VALIDATION && (
@@ -331,8 +259,8 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
           receiptExtracted={receiptData?.extracted}
           paymentData={paymentData}
           onConfirm={handleValidationConfirm}
-          onRetakeReceipt={() => setStep(STEPS.STEP1)}
-          onRetakePayment={() => setStep(STEPS.STEP2)}
+          onRetakeReceipt={() => { setReceiptData(null); setStep(STEPS.STEP1) }}
+          onRetakePayment={() => { setPaymentData(null); setStep(STEPS.STEP1) }}
         />
       )}
 
@@ -349,6 +277,8 @@ export default function NewExpense({ user, onContinueToDetails, onBack }) {
           quickSaveError={quickSaveError}
           onRetake={handleRetake}
           aiContent={!!aiFlag}
+          receiptBase64={receiptData?.base64}
+          paymentBase64={paymentData?.base64}
         />
       )}
     </div>
