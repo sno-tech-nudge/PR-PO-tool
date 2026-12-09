@@ -40,12 +40,17 @@ const readProof = (b64) =>
 const buttonBase = { width: '100%', height: '44px', fontSize: '13px', fontWeight: 500, cursor: 'pointer', borderRadius: 'var(--radius-sm)' }
 const lineInput = { border: 'none', borderBottom: '1px solid var(--text)', fontSize: '13px', textAlign: 'center', outline: 'none', background: 'transparent', color: 'var(--text)' }
 
-function Panel({ title, hint, children }) {
+// Three slots (heading, note, body) so that side by side the two panels share rows (see .capture-panel in
+// index.css): the upload buttons start at the same height even when only one panel has a note.
+function Panel({ title, hint, note = null, children }) {
   return (
-    <section aria-label={title} style={{ border: '1px solid var(--taupe-200)', background: 'var(--surface-card)', borderRadius: 'var(--radius-sm)', padding: '16px', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text)', marginBottom: '2px' }}>{title}</div>
-      <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px' }}>{hint}</div>
-      {children}
+    <section aria-label={title} className="capture-panel">
+      <div>
+        <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text)', marginBottom: '2px' }}>{title}</div>
+        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px' }}>{hint}</div>
+      </div>
+      <div>{note}</div>
+      <div>{children}</div>
     </section>
   )
 }
@@ -184,11 +189,16 @@ export default function CaptureStep({ initialReceipt = null, initialPayment = nu
           {errors.receipt && <div role="alert" style={{ fontSize: '13px', color: 'var(--clay-text)', marginTop: '12px' }}>{errors.receipt}</div>}
         </Panel>
 
-        <Panel title="Proof of payment" hint="Shows that you paid the vendor">
-          <ul style={{ margin: '0 0 12px', padding: 0, listStyle: 'none', fontSize: '12px', lineHeight: 1.5, color: 'var(--text)' }}>
-            <li><span style={{ fontWeight: 600, color: 'var(--moss)' }}>Accepted:</span> any record from your bank, card or payment app that shows the payment.</li>
-            <li style={{ marginTop: '4px' }}><span style={{ fontWeight: 600, color: 'var(--clay-text)' }}>Not accepted:</span> chats or messages with the vendor saying the payment was made.</li>
-          </ul>
+        <Panel
+          title="Proof of payment"
+          hint="Shows that you paid the vendor"
+          note={(
+            <ul style={{ margin: '0 0 12px', padding: 0, listStyle: 'none', fontSize: '12px', lineHeight: 1.5, color: 'var(--text)' }}>
+              <li><span style={{ fontWeight: 600, color: 'var(--moss)' }}>Accepted:</span> any record from your bank, card or payment app that shows the payment.</li>
+              <li style={{ marginTop: '4px' }}><span style={{ fontWeight: 600, color: 'var(--clay-text)' }}>Not accepted:</span> chats or messages with the vendor saying the payment was made.</li>
+            </ul>
+          )}
+        >
           {cash ? (
             <div>
               <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '12px', lineHeight: 1.6 }}>

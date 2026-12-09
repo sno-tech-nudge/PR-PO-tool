@@ -17,8 +17,11 @@ body {
 .capture-grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
 .confirm-grid { display: grid; gap: 24px; grid-template-columns: 1fr; }
 .confirm-pdf-frame { display: none; }
+.capture-panel { border: 1px solid var(--taupe-200); background: var(--surface-card); border-radius: var(--radius-sm); padding: 16px; display: flex; flex-direction: column; }
 @media (min-width: 760px) {
   .capture-grid { grid-template-columns: 1fr 1fr; }
+  /* Both panels share three rows (heading, note, body) so the upload buttons line up across them. */
+  .capture-panel { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
   .confirm-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); }
   .confirm-pdf { order: -1; }
   .confirm-pdf-frame { display: block; }
