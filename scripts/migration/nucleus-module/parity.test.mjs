@@ -1,7 +1,8 @@
 // Proves the ported expense logic still behaves exactly like the original tool.
 //   node --test src/modules/expenses/lib/parity.test.mjs
 // 1. "port integrity": no ported file has been edited since it was ported (compares each file with PORT_MANIFEST.json).
-// 2. "parity vectors": the 50 cases in parity_vectors.json (policy limits, approval route, advance notice, GSTIN, TDS) give
+// 2. "parity vectors": the cases in parity_vectors.json (policy limits, approval route, automatic return of out-of-policy reports,
+//    names on approval trails, advance notice, GSTIN, TDS) give
 //    the same answers as the original code produced.
 // 3. "vendor registry": the approved-vendor list is read through exp_vendor_directory(), never the vendors table directly
 //    (bank, PAN and Aadhaar are Finance-only in Nucleus, so a direct read returns only the person's own vendors).
@@ -57,6 +58,7 @@ const policy = await import("./policyEngine.ts");
 const tds = await import("./tds.ts");
 const advance = await import("./advanceValidation.ts");
 const tax = await import("./taxChecks.ts");
+const names = await import("./approverNames.ts");
 
 const dmy = (d) =>
   `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
@@ -87,6 +89,27 @@ for (const c of vectors.approval_route) {
   test(`approval route: ${c.name}`, () => {
     const r = policy.determineApprovalRoute([{ amount: c.input.total }], c.input.rules);
     assert.deepEqual({ levels: r.steps.slice(1) }, c.expect);
+  });
+}
+
+for (const c of vectors.auto_reject) {
+  test(`auto return: ${c.name}`, () => {
+    const expenses = c.input.lines.map((l, i) => {
+      const e = { id: `x${i + 1}`, vendor: "Test", amount: 100, category: "Other", ...l };
+      if (e.daysAgo != null) {
+        e.date = daysAgo(e.daysAgo);
+        delete e.daysAgo;
+      }
+      return e;
+    });
+    const r = policy.evaluateAutoReject(expenses);
+    assert.deepEqual({ reject: r.reject, rules: r.reasons.map((x) => `${x.expenseId}:${x.rule}`) }, c.expect);
+  });
+}
+
+for (const c of vectors.approver_names) {
+  test(`approval trail names: ${c.name}`, () => {
+    assert.deepEqual({ who: names.approvalWho(c.input.row, vectors.approver_roster) }, c.expect);
   });
 }
 

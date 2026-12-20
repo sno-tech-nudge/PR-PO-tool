@@ -22,6 +22,16 @@ Run on every expense before a report is submitted. **Hard checks** can block; **
 | Hotel | Category *Lodging and Boarding*: base (amount ÷ 1.18 ÷ people) above **₹4,000** per person per night in a metro city, **₹3,250** elsewhere. The bill is treated as **one night**: no night count is asked, so a multi-night bill must be split or explained. Metro is detected from the description or trip name: Ahmedabad, Bangalore/Bengaluru, Chennai, Delhi/New Delhi, Hyderabad, Mumbai. |
 | Food | Category *Food*: more than **₹750 per person per day**. People = the headcount if the expense is a group one (`my_team` with more than 1 attendee), otherwise 1. |
 | Boarding pass | *Travel Fare* whose description mentions a flight needs a boarding pass mentioned. |
+
+**Automatic return (`evaluateAutoReject`, same file).** The checks above only advise. A report that is *completely* out of policy is instead returned to the employee on submission without going to any approver, with every reason written out (status `rejected`, `reviewed_by = 'auto_policy'`, the reasons in `rejection_reason`, one `report_approvals` row `level_1` named "Expense policy (automatic)", expenses freed back to `saved`, employee emailed and notified). Any one line is enough. The thresholds are named constants at the top of that section and are a business choice to confirm with Finance:
+
+| Auto-return when | Threshold |
+|---|---|
+| Very late | Expense dated more than **90 days** before submission (`AUTO_REJECT_LATE_DAYS`; the normal window is 30). |
+| Meals far over | More than **2 ×** the meal limit per person per day, i.e. above **₹1,500** (`AUTO_REJECT_OVER_LIMIT_MULTIPLE`). |
+| Hotel far over | Base per person per night above **2 ×** the hotel limit: above **₹8,000** metro, **₹6,500** elsewhere (same ÷ 1.18 ÷ people sum as the hotel check). |
+
+Never auto-returned, so they go to an approver as before: any line tied to a **PO or a registered vendor** (money owed to a vendor), and any line that records an approved exception (**prior approval ticked and a reference typed**). The employee sees a red notice with the reasons before submitting, and can still submit to have it returned on record. Parity cases: `auto_reject` in `docs/data/parity_vectors.json`.
 | Large claim | Amount over **₹20,000** needs a donor or programme mention in the description (a keyword such as "funded by", "donor:", "programme", "foundation", or a donor name); without one it is a **blocking violation** for every entity. The code has a separate, stricter message for the FCRA entity, but it tests for the old literal `'NLF FCRA'`, which no entity is called any more, so that branch **never runs**. Behaviour today is the same for all entities. |
 | Exclusions | "Home to office" or commute with no trip is not reimbursable. For donor/client expenses, travel or stay for external guests, donors or speakers cannot be claimed. |
 | Per km | Own-vehicle claims: **₹15 per km** car, **₹5 per km** bike/two-wheeler/scooter; fails if the amount exceeds rate × km by more than **₹50**. |
@@ -46,7 +56,7 @@ Relocation Allowance, Medicine, Staff Welfare (`needsPoLink`). The form also sug
   `total > min_amount` (or no minimum) and `total <= max_amount` (or no maximum). First match wins.
 - Live rules: **up to ₹2,00,000** → Reporting Manager, then Finance Team. **Above ₹2,00,000** → Reporting Manager, Functional Lead, Finance Team.
   A third rule named "Retired: COO level" exists but is inactive (`is_active = false` in the 12 Nov 2026 export) and, being third in sort order, could never win over the second even if switched on.
-- A rule can instead be `auto_approve` or `auto_reject`, which settles the report on submission and emails the employee.
+- A rule can instead be `auto_approve` or `auto_reject`, which settles the report on submission and emails the employee. (Separately, the policy-based automatic return in section 2 applies before any route is built.)
 - With no matching rule the code falls back to the same two routes using `FL_THRESHOLD = 200000` (`src/lib/approvalThreshold.js`).
 - Each level becomes a `report_approvals` row: the first is `pending`, the rest `waiting`, each with `due_at` 48 hours after submission and a
   `required_role` (null for "Reporting Manager", which any approver-type role may act on).
@@ -175,5 +185,6 @@ Daily at 03:30 UTC. Reminds, for anything idle 24 hours or more: draft PRs (to t
 - **Offline capture**: receipts photographed without signal are queued in the browser (IndexedDB `nudge-offline`) and uploaded later.
 - **AI-generated image** label: shown when the file's metadata says it was generated or the reader is certain; never blocks. See AI_AND_OCR.md.
 - **Maintenance mode**: admins can start it now or schedule it; everyone else sees a maintenance page; admins can end it.
+- **Names on approval trails** (`src/lib/approverNames.js`; expense report, PR, PO, vendor): once someone acts, the trail shows their name. Finance always shows as "Finance Team" and is never named in advance (the PR Approver step is done by Finance people and follows the same rule); a Finance name appears only once that person approves or returns it. A step pinned to one person (the PR Functional Leader for the requester's function) shows that person. A step open to a role shows the holders when there are **3 or fewer**, otherwise just the role label. The expense report "Reporting Manager" step stays a label (no manager data in this tool). A rejected PO does not record who rejected it, so it stays "Finance Team".
 - **Delegation**: an approver names a teammate for a date range; the delegate can act on that approver's items and the trail says "on behalf of". Admin is not delegable.
 - **Language**: English or Hindi, a runtime text swap from a dictionary (`src/lib/i18n/hi.js`); unreviewed by a native speaker.

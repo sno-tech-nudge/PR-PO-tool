@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { getDisplayName } from '../../lib/directory'
+import { approvalWho, FINANCE_LABEL } from '../../lib/approverNames'
 
 // Same visual language as VendorStatusModal.jsx (horizontal tracker + a
 // vertical timeline card on the brand accent background) — kept as its own
@@ -38,13 +39,14 @@ function buildSteps(pr, approvals, po) {
   const levelStep = (level, label) => {
     const a = approvals.find(x => x.approver_level === level)
     if (!a) return { key: `level-${level}`, label, state: 'waiting', date: null, actor: null }
+    // Names the person who acted, or who it is with now / comes next.
     const state = a.status === 'approved' ? 'done'
       : a.status === 'rejected' ? 'rejected'
       : a.status === 'pending' ? 'current'
       : 'waiting'
     return {
       key: `level-${level}`, label, state,
-      date: a.actioned_at, actor: state === 'waiting' ? null : (a.approver_email ? getDisplayName(a.approver_email) : a.approver_name),
+      date: a.actioned_at, actor: approvalWho(a) || (state === 'current' ? a.approver_name : null),
       role: label, note: a.status === 'rejected' ? pr.rejection_reason : null,
     }
   }
@@ -75,7 +77,8 @@ function buildSteps(pr, approvals, po) {
       key: 'po', label: po?.status === 'issued' ? 'PO Issued' : po?.status === 'rejected' ? 'PO Rejected' : 'PO / Finance',
       state: isRejected && !po ? 'waiting' : poState,
       date: po?.approved_at || po?.generated_at || null,
-      actor: po?.status === 'issued' ? (po.approved_by ? getDisplayName(po.approved_by) : 'Finance') : po ? 'Finance' : null,
+      // "Finance Team" until someone from Finance issues it; then the trail shows who did.
+      actor: po?.status === 'issued' ? (po.approved_by ? getDisplayName(po.approved_by) : FINANCE_LABEL) : FINANCE_LABEL,
       role: 'Finance', note: po?.status === 'rejected' ? po.rejection_reason : null,
     },
   ]

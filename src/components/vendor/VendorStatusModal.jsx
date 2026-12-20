@@ -1,4 +1,5 @@
 import { getDisplayName } from '../../lib/directory'
+import { FINANCE_LABEL } from '../../lib/approverNames'
 
 if (typeof document !== 'undefined' && !document.getElementById('vendor-status-style')) {
   const s = document.createElement('style')
@@ -35,7 +36,7 @@ function buildSteps(vendor) {
 
   const finalLabel = isRejected ? 'Rejected' : 'Approved'
   const finalDate  = isRejected ? vendor.rejected_at : vendor.approved_at
-  const finalActor = isRejected ? (vendor.rejected_by ? getDisplayName(vendor.rejected_by) : 'Finance') : (vendor.approved_by ? getDisplayName(vendor.approved_by) : 'Finance')
+  const finalActor = isRejected ? (vendor.rejected_by ? getDisplayName(vendor.rejected_by) : FINANCE_LABEL) : (vendor.approved_by ? getDisplayName(vendor.approved_by) : FINANCE_LABEL)
 
   return [
     {
@@ -52,12 +53,13 @@ function buildSteps(vendor) {
     {
       key: 'accepted', label: 'Accepted by Finance',
       state: isDraft ? 'waiting' : 'done',
-      date: vendor.submitted_at, actor: 'Finance Team', role: 'Finance',
+      date: vendor.submitted_at, actor: FINANCE_LABEL, role: 'Finance',
     },
     {
       key: 'final', label: isPending || isDraft ? 'Approved / Rejected' : finalLabel,
       state: isDraft ? 'waiting' : isPending ? 'current' : isRejected ? 'rejected' : 'done',
-      date: finalDate, actor: (isApproved || isRejected) ? finalActor : null,
+      // "Finance Team" while it waits; the approver's name once someone from Finance has decided.
+      date: finalDate, actor: (isApproved || isRejected) ? finalActor : FINANCE_LABEL,
       role: 'Finance Approver',
       note: isRejected ? vendor.rejection_reason : null,
     },

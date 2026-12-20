@@ -41,6 +41,11 @@ export default function PRStatusTimeline({ status = 'draft', approvals, compact 
               }}>
                 {step.label}
               </div>
+              {step.who && (
+                <div style={{ fontSize: compact ? '9px' : '10px', textAlign: 'center', marginTop: '1px', lineHeight: '1.3', color: 'var(--text-muted)', paddingLeft: '2px', paddingRight: '2px' }}>
+                  {step.who}
+                </div>
+              )}
             </div>
           )
         })}

@@ -17,6 +17,14 @@ const FUNCTION_FOR_ROUTE: Record<string, string> = {
 
 type ApiInit = { method?: string; headers?: Record<string, string>; body?: string };
 
+// The public vendor registration page (/vendor-register/$token) has nobody signed in and may only call vendor-invite.
+// While it has a token set, document reads ('/api/ai/proxy') go to vendor-invite instead of ai-proxy. Only that page
+// calls this; it sets the token once the link is checked and back to null when the page closes.
+let guestInviteToken: string | null = null;
+export function setGuestInviteToken(token: string | null) {
+  guestInviteToken = token;
+}
+
 export async function apiFetch(route: string, init: ApiInit = {}) {
   const functionName = FUNCTION_FOR_ROUTE[route];
   if (!functionName) throw new Error(`No Nucleus function is mapped to ${route}`);
@@ -26,7 +34,12 @@ export async function apiFetch(route: string, init: ApiInit = {}) {
   } catch {
     body = {};
   }
-  const { data, error } = await supabase.functions.invoke(functionName, { body });
+  const guest = guestInviteToken && route === "/api/ai/proxy";
+  const { data, error } = guest
+    ? await supabase.functions.invoke("vendor-invite", {
+        body: { action: "ai", token: guestInviteToken, base64Image: body["base64Image"], prompt: body["prompt"], mimeType: body["mimeType"] },
+      })
+    : await supabase.functions.invoke(functionName, { body });
   const ok = !error;
   return {
     ok,

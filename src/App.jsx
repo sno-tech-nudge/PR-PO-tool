@@ -3,6 +3,7 @@ import wordmarkLogo from './assets/logos/thenudge-wordmark-cream.png'
 import { supabase } from './lib/supabase'
 import { getSession, canAccessApprovals, canAccessFinance, canCreatePR, isObserver, signOut } from './lib/auth'
 import { preloadDirectory } from './lib/directory'
+import { preloadApproverRoster } from './lib/approverNames'
 import { useIsMobile } from './hooks/useIsMobile'
 import LoginScreen from './components/auth/LoginScreen'
 import OfflineBanner from './components/capture/OfflineBanner'
@@ -184,6 +185,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false
     preloadDirectory()
+    preloadApproverRoster()
     getSession().then(u => {
       if (!cancelled) { setUser(u); setSessionLoading(false) }
     })
