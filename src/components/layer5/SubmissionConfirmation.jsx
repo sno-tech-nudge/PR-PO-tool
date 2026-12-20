@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { categoryLabel } from '../../lib/expenseCategories'
 import { supabase } from '../../lib/supabase'
 import { downloadPDF } from '../../lib/pdfGenerator'
-import { createApprovalRecords } from '../../lib/approvalEngine'
+import { createApprovalRecords, autoRejectReport } from '../../lib/approvalEngine'
 import StatusTimeline from './StatusTimeline'
 import { useIsMobile } from '../../hooks/useIsMobile'
 
@@ -72,7 +72,9 @@ function SubmittedExpense({ expense: e, result, index }) {
 }
 
 export default function SubmissionConfirmation({ submission, onStartNew, onTrackReport }) {
-  const { reference, approvalRoute, expenseCount, total, pdf, pdfUploadPending, expenses = [], results = [], reportDetails } = submission || {}
+  const { reference, approvalRoute, expenseCount, total, pdf, pdfUploadPending, expenses = [], results = [], reportDetails, autoReject } = submission || {}
+  // A report that is completely out of policy is returned straight away instead of going to an approver.
+  const returnedAutomatically = !!autoReject?.reject
   const isMobile = useIsMobile()
   const [reportId, setReportId] = useState(null)
   const [submittedAt] = useState(new Date())
@@ -91,6 +93,11 @@ export default function SubmissionConfirmation({ submission, onStartNew, onTrack
 
       if (data) {
         setReportId(data.id)
+        if (returnedAutomatically) {
+          // Only the call that actually flips the status emails and logs, so a double call is harmless.
+          await autoRejectReport(data.id, autoReject.message, supabase)
+          return
+        }
         // Safe to call more than once (StrictMode double-invokes this effect in dev,
         // and a remount could too in prod) — createApprovalRecords upserts on the
         // (report_id, approver_level) unique constraint instead of a bare insert.
@@ -122,20 +129,32 @@ export default function SubmissionConfirmation({ submission, onStartNew, onTrack
     <div style={{ maxWidth: expenses.length ? '1100px' : '480px', margin: '0 auto', padding: '24px 20px', width: '100%', boxSizing: 'border-box', display: 'flex', gap: '32px', alignItems: 'flex-start', flexDirection: isMobile ? 'column' : 'row' }}>
     {/* Left — approval timeline and phase */}
     <div style={{ flex: expenses.length && !isMobile ? '0 1 440px' : '1 1 auto', minWidth: 0, width: '100%' }}>
-      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>Report Submitted</div>
-      <div style={{ fontSize: '20px', fontWeight: 500, color: 'var(--text)', marginBottom: '6px' }}>
-        Your report is submitted
+      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>{returnedAutomatically ? 'Report Returned' : 'Report Submitted'}</div>
+      <div style={{ fontSize: '20px', fontWeight: 500, color: returnedAutomatically ? 'var(--clay-text)' : 'var(--text)', marginBottom: '6px' }}>
+        {returnedAutomatically ? 'Your report was returned automatically' : 'Your report is submitted'}
       </div>
       <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px', lineHeight: '1.5' }}>
-        {approvalRoute?.label || 'Your approver'} has been notified and will review your report.
+        {returnedAutomatically
+          ? 'It is outside the expense policy, so it did not go to an approver. Here is why:'
+          : `${approvalRoute?.label || 'Your approver'} has been notified and will review your report.`}
       </div>
+      {returnedAutomatically && (
+        <div data-testid="auto-return-reasons" style={{ border: '1px solid var(--clay-text)', background: 'var(--clay-bg)', padding: '12px 14px', marginBottom: '20px', borderRadius: 'var(--radius-sm)' }}>
+          {autoReject.reasons.map((r, i) => (
+            <div key={`${r.expenseId}:${r.rule}`} style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.5, marginBottom: '6px' }}>{i + 1}. {r.text}</div>
+          ))}
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, marginTop: '8px' }}>
+            Open the report to fix or remove these expenses and resubmit. If an approved exception covers one, record its approval reference under prior approval on that expense.
+          </div>
+        </div>
+      )}
 
       {/* Reference card */}
       <div style={{ border: '1px solid var(--taupe-200)', overflow: 'hidden', marginBottom: '20px' }}>
         <InfoRow label="Reference" value={<span style={{ fontFamily: 'monospace' }}>{reference}</span>} alt={false} />
         <InfoRow label="Total amount" value={total ? `₹${Number(total).toLocaleString('en-IN')}` : '—'} alt={true} />
         <InfoRow label="Expenses" value={expenseCount ? `${expenseCount} item${expenseCount !== 1 ? 's' : ''}` : '—'} alt={false} />
-        <InfoRow label="Submitted to" value={approvalRoute?.label || '—'} alt={true} />
+        <InfoRow label={returnedAutomatically ? 'Result' : 'Submitted to'} value={returnedAutomatically ? 'Returned automatically' : (approvalRoute?.label || '—')} alt={true} />
       </div>
 
       {pdfUploadPending && (
@@ -148,13 +167,17 @@ export default function SubmissionConfirmation({ submission, onStartNew, onTrack
         </div>
       )}
 
-      {/* Status timeline */}
-      <div style={{ marginBottom: '8px' }}>
-        <StatusTimeline currentStep={0} />
-      </div>
-      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '24px' }}>
-        Submitted {timeLabel}
-      </div>
+      {/* Status timeline: nothing to track for a report that was returned automatically */}
+      {!returnedAutomatically && (
+        <>
+          <div style={{ marginBottom: '8px' }}>
+            <StatusTimeline currentStep={0} />
+          </div>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '24px' }}>
+            Submitted {timeLabel}
+          </div>
+        </>
+      )}
 
       {/* Buttons */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -171,7 +194,7 @@ export default function SubmissionConfirmation({ submission, onStartNew, onTrack
             borderRadius: 'var(--radius-sm)',
           }}
         >
-          Track this report
+          {returnedAutomatically ? 'Open the report' : 'Track this report'}
         </button>
 
         {pdf && (

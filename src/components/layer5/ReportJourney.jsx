@@ -1,5 +1,5 @@
 import { formatDateTime } from '../../lib/approvalEngine'
-import { getDisplayName } from '../../lib/directory'
+import { approvalWho } from '../../lib/approverNames'
 
 // Approval levels in the order they happen. Level rows are all created at
 // submission, so their own timestamps tie; the level name decides the order.
@@ -33,16 +33,17 @@ function buildJourney(report, approvals) {
 
   let previousWhen = steps[0].when
   sorted.forEach(a => {
-    const who = a.approver_email ? getDisplayName(a.approver_email) : null
+    // Names the person who acted, or who it is with / comes next (Finance stays "Finance Team" until someone acts).
+    const who = approvalWho(a)
     if (a.status === 'approved') {
       steps.push({ key: a.id || a.approver_level, state: 'done', title: `Approved by ${a.approver_name}`, sub: who, when: a.actioned_at })
       previousWhen = a.actioned_at || previousWhen
     } else if (a.status === 'rejected' || a.status === 'returned') {
       steps.push({ key: a.id || a.approver_level, state: 'rejected', title: `Returned by ${a.approver_name}`, sub: who, note: a.notes || report?.rejection_reason, when: a.actioned_at || report?.rejected_at })
     } else if (a.status === 'pending' && !rejected) {
-      steps.push({ key: a.id || a.approver_level, state: 'pending', title: `Waiting for ${a.approver_name}`, sub: `Pending since ${formatDateTime(previousWhen)}`, due: a.due_at })
+      steps.push({ key: a.id || a.approver_level, state: 'pending', title: `Waiting for ${a.approver_name}`, who, sub: `Pending since ${formatDateTime(previousWhen)}`, due: a.due_at })
     } else if (!rejected) {
-      steps.push({ key: a.id || a.approver_level, state: 'waiting', title: `Then ${a.approver_name}` })
+      steps.push({ key: a.id || a.approver_level, state: 'waiting', title: `Then ${a.approver_name}`, who })
     }
   })
 
@@ -85,6 +86,9 @@ export default function ReportJourney({ report, approvals }) {
               </div>
               <div style={{ paddingBottom: last ? 0 : '16px', minWidth: 0 }}>
                 <div style={{ fontSize: '13px', fontWeight: st.state === 'waiting' ? 400 : 600, color: tone.text }}>{st.title}</div>
+                {st.who && st.state !== 'done' && st.state !== 'rejected' && (
+                  <div style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text)', marginTop: '1px' }}>{st.who}</div>
+                )}
                 {st.sub && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '1px' }}>{st.sub}</div>}
                 {st.when && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '1px' }}>{formatDateTime(st.when)}</div>}
                 {st.due && <div style={{ fontSize: '11px', color: new Date(st.due) < new Date() ? 'var(--clay-text)' : 'var(--text-muted)', marginTop: '1px' }}>Due {formatDateTime(st.due)}</div>}
@@ -110,7 +114,8 @@ export function ReportStatusPill({ report, approvals }) {
   else if (status === 'approved') { label = 'Approved'; tone = 'moss' }
   else if (status === 'processing') { label = 'Approved · reimbursement processing'; tone = 'gold'; blink = true }
   else if (status === 'draft') { label = 'Draft'; tone = 'taupe' }
-  else { label = waitingFor ? `Pending · ${waitingFor.approver_name}` : 'Pending'; tone = 'gold'; blink = true }
+  else { const who = waitingFor ? approvalWho(waitingFor) : null
+    label = waitingFor ? `Pending · ${waitingFor.approver_name}${who ? ` (${who})` : ''}` : 'Pending'; tone = 'gold'; blink = true }
   const colors = tone === 'taupe'
     ? { bg: 'var(--taupe-100)', border: 'var(--taupe-200)', text: 'var(--text-muted)', dot: 'var(--taupe-400)' }
     : { bg: `var(--${tone}-bg)`, border: `var(--${tone}-border)`, text: `var(--${tone}-text)`, dot: `var(--${tone}-text)` }

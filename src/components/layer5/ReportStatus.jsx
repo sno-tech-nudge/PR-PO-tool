@@ -270,13 +270,13 @@ export default function ReportStatus({ reportId, user, onBack, onEditRejected, o
           marginBottom: '16px',
         }}>
           <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--clay-text)', marginBottom: '8px' }}>
-            Returned for revision
+            {report.reviewed_by === 'auto_policy' ? 'Returned automatically' : 'Returned for revision'}
           </div>
-          <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '8px', lineHeight: '1.5' }}>
+          <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '8px', lineHeight: '1.5', whiteSpace: 'pre-line' }}>
             {report.rejection_reason}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            Returned by {report.reviewed_by || 'approver'}{report.rejected_at ? ` on ${new Date(report.rejected_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+            Returned by {report.reviewed_by === 'auto_policy' ? 'the expense policy (automatic)' : report.reviewed_by === 'auto_rule' ? 'the approval rules (automatic)' : (report.reviewed_by || 'approver')}{report.rejected_at ? ` on ${new Date(report.rejected_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
           </div>
         </div>
       )}

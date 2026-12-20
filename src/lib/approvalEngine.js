@@ -141,6 +141,55 @@ export async function createApprovalRecords(reportId, totalAmount, supabaseClien
   if (error) console.log('Approval records error:', error.message)
 }
 
+// Who an automatic return is credited to, in the trail, the emails and the activity log.
+export const AUTO_POLICY_NAME = 'Expense policy (automatic)'
+
+// Returns a report that is completely out of policy (see evaluateAutoReject in policyEngine.js) without
+// sending it to any approver. It does exactly what a manual return does, so every screen already built for
+// returned reports keeps working: status 'rejected', the reason kept on the report, the expenses freed back
+// to 'saved' so "Edit and resubmit" has something to resubmit, the employee told by email and in the app, and
+// the activity log written. The trail shows one rejected step named AUTO_POLICY_NAME.
+// Safe to call twice (StrictMode, a remount): only the call that actually flips the status does the rest.
+// Returns true when this call returned the report.
+export async function autoRejectReport(reportId, message, supabaseClient) {
+  const now = new Date().toISOString()
+  const { data: flipped, error } = await supabaseClient
+    .from('expense_reports')
+    .update({ status: 'rejected', rejection_reason: message, rejected_at: now, reviewed_by: 'auto_policy', reviewed_at: now })
+    .eq('id', reportId)
+    .neq('status', 'rejected')
+    .select('id, report_reference, employee_email, total_amount, status')
+  if (error || !flipped?.length) return false
+  const report = flipped[0]
+
+  await supabaseClient.from('report_approvals').upsert([{
+    report_id: reportId, approver_level: 'level_1', approver_name: AUTO_POLICY_NAME, required_role: null,
+    status: 'rejected', notes: message, actioned_at: now,
+  }], { onConflict: 'report_id,approver_level' })
+
+  const { data: reportExpenses } = await supabaseClient.from('report_expenses').select('expense_id').eq('report_id', reportId)
+  const expenseIds = (reportExpenses || []).map(re => re.expense_id)
+  if (expenseIds.length > 0) {
+    await supabaseClient.from('expense_details').update({ status: 'saved' }).in('id', expenseIds)
+  }
+
+  logActivity({
+    entityType: 'report', entityId: reportId, entityRef: report.report_reference,
+    action: 'status_change', fromValue: 'submitted', toValue: 'rejected',
+    actor: { name: AUTO_POLICY_NAME }, note: message,
+  })
+  sendReportEmail({
+    type: 'rejected', recipientEmail: report.employee_email, reportReference: report.report_reference,
+    actorName: AUTO_POLICY_NAME, reason: message,
+  })
+  if (report.employee_email) {
+    await createNotification(report.employee_email, reportId, 'rejected',
+      `Your report ${report.report_reference} was returned automatically: it is outside the expense policy. Open it to see why.`,
+      supabaseClient, { relatedType: 'report', relatedId: reportId })
+  }
+  return true
+}
+
 export async function processApproval(
   reportId,
   approverLevel,

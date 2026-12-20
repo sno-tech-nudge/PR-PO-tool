@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { getDisplayName } from '../../lib/directory'
+import { prStageLabel } from '../../lib/approverNames'
 
 function timeAgo(dateStr) {
   if (!dateStr) return ''
@@ -9,24 +10,6 @@ function timeAgo(dateStr) {
   if (hrs < 1) return 'just now'
   if (hrs < 24) return `${hrs}h ago`
   return `${Math.floor(hrs / 24)}d ago`
-}
-
-// Human label for a PR's current position in its approval chain, derived
-// from its pr_approvals rows — same idea as the reference "Current State"
-// column, without introducing a new approval level.
-function currentStageLabel(pr) {
-  const approvals = pr.pr_approvals || []
-  if (pr.status === 'rejected') {
-    const rejectedAt = approvals.find(a => a.status === 'rejected')
-    return `Rejected${rejectedAt ? ` by ${rejectedAt.approver_name}` : ''}`
-  }
-  if (pr.status === 'po_generated') return 'PO Issued'
-  if (pr.status === 'approved') return 'Approved'
-  const approved = approvals.filter(a => a.status === 'approved')
-  const pending = approvals.find(a => a.status === 'pending')
-  if (!pending) return 'Submitted'
-  if (approved.length === 0) return `Pending — ${pending.approver_name}`
-  return `Approved by ${approved.map(a => a.approver_name).join(', ')}, pending ${pending.approver_name}`
 }
 
 // Approve/reject only happens in the detail view (PRDetail.jsx) — same
@@ -57,7 +40,7 @@ function PRCard({ pr, onClick }) {
           </div>
         </div>
         <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--action)', marginTop: '6px' }}>
-          {currentStageLabel(pr)}
+          {prStageLabel(pr)}
         </div>
       </div>
       {isOverdue && (

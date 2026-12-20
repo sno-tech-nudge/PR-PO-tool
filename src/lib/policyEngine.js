@@ -15,7 +15,7 @@ const NON_REIMBURSABLE_KEYWORDS = [
   'traffic violation', 'vehicle repair', 'vehicle maintenance',
 ]
 
-function parseExpenseDate(dateStr) {
+export function parseExpenseDate(dateStr) {
   if (!dateStr) return null
   const ddmm = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
   if (ddmm) return new Date(parseInt(ddmm[3]), parseInt(ddmm[2]) - 1, parseInt(ddmm[1]))
@@ -271,6 +271,82 @@ export async function checkNonReimbursableAI(expense) {
     }
     return passed('non_reimbursable')
   } catch { return passed('non_reimbursable') }
+}
+
+// ---- Automatic return: a report that is completely out of policy ----------------
+// The checks above only advise: the report still goes to an approver, who sees the flags. Two cases are clear
+// enough that no approver needs to look, so the report is returned to the employee straight away, with the
+// reasons written out (see autoRejectReport in approvalEngine.js):
+//   1. very late: the expense is dated more than AUTO_REJECT_LATE_DAYS days before the report is submitted
+//      (the policy window is 30 days; this is three times that);
+//   2. far over the per-person limit: meals or hotel for one person above AUTO_REJECT_OVER_LIMIT_MULTIPLE times
+//      the limit the checks above apply (₹750 a day for meals, ₹3,250 or ₹4,000 a night for hotels).
+// Left alone, so they still go to an approver as before: vendor and PO payments (money owed to a vendor is never
+// returned automatically) and any expense that records an approved exception (prior approval with a reference).
+// Change the two numbers here to tighten or loosen the rule; nothing else needs to change.
+export const AUTO_REJECT_LATE_DAYS = 90
+export const AUTO_REJECT_OVER_LIMIT_MULTIPLE = 2
+
+const inr = n => `₹${Number(n || 0).toLocaleString('en-IN')}`
+
+function hasRecordedException(expense) {
+  return expense.prior_approval_taken === true && String(expense.prior_approval_reference || '').trim().length > 0
+}
+
+// expenses: the report's expense rows. Returns { reject, reasons: [{ expenseId, rule, text }], message }.
+// `message` is the full reason shown to the employee and kept on the report; empty when nothing is out of policy.
+export function evaluateAutoReject(expenses, now = new Date()) {
+  const reasons = []
+  for (const expense of expenses || []) {
+    try {
+      if (!expense || expense.po_number || expense.vendor_id) continue
+      if (hasRecordedException(expense)) continue
+      const label = `${expense.vendor || 'An expense'} ${inr(expense.amount)}`
+
+      const expenseDate = parseExpenseDate(expense.date)
+      if (expenseDate) {
+        const daysOld = Math.floor((now.getTime() - expenseDate.getTime()) / 86400000)
+        if (daysOld > AUTO_REJECT_LATE_DAYS) {
+          reasons.push({
+            expenseId: expense.id, rule: 'very_late',
+            text: `${label} is dated ${expense.date}, ${daysOld} days before submission. Claims must be submitted within 30 days, and anything over ${AUTO_REJECT_LATE_DAYS} days is returned automatically.`,
+          })
+        }
+      }
+
+      const people = headcount(expense)
+      const amount = Number(expense.amount) || 0
+      if (expense.category === 'Food') {
+        const perPerson = amount / people
+        if (perPerson > 750 * AUTO_REJECT_OVER_LIMIT_MULTIPLE) {
+          reasons.push({
+            expenseId: expense.id, rule: 'food_far_over',
+            text: `${label} comes to ${inr(Math.round(perPerson))} per person${people > 1 ? ` for ${people} people` : ''}, more than ${AUTO_REJECT_OVER_LIMIT_MULTIPLE} times the ₹750 per person per day meal limit.`,
+          })
+        }
+      }
+      if (expense.category === 'Lodging and Boarding') {
+        const text = `${expense.description || ''} ${expense.trip_name || ''}`.toLowerCase()
+        const isMetro = METRO_CITIES.some(c => text.includes(c))
+        const limit = isMetro ? 4000 : 3250
+        const base = amount / 1.18 / people
+        if (base > limit * AUTO_REJECT_OVER_LIMIT_MULTIPLE) {
+          reasons.push({
+            expenseId: expense.id, rule: 'hotel_far_over',
+            text: `${label} comes to ${inr(Math.round(base))} per person per night before GST, more than ${AUTO_REJECT_OVER_LIMIT_MULTIPLE} times the ₹${limit.toLocaleString('en-IN')} limit for ${isMetro ? 'metro' : 'non-metro'} cities.`,
+          })
+        }
+      }
+    } catch { /* one odd row must never stop the report from being submitted */ }
+  }
+  if (!reasons.length) return { reject: false, reasons: [], message: '' }
+  const lines = reasons.map((r, i) => `${i + 1}. ${r.text}`)
+  const message = [
+    'Auto-rejected: this report is outside the expense policy, so it was returned without going to an approver.',
+    ...lines,
+    'Fix or remove these expenses and resubmit. If an approved exception covers one, record its approval reference under prior approval on that expense.',
+  ].join('\n')
+  return { reject: true, reasons, message }
 }
 
 // Oxford-comma-ish join: "A" / "A and B" / "A, B, and C"

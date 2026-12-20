@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { getDisplayName } from '../../lib/directory'
+import { FINANCE_LABEL } from '../../lib/approverNames'
 import SubmitPOExpense from './SubmitPOExpense'
 
 // Same visual language as PRStatusModal.jsx / VendorStatusModal.jsx
@@ -61,7 +62,9 @@ function buildSteps(po, pr, pending, totalSubmitted) {
     {
       key: 'approval', label: 'PO Approval',
       state: approvalState,
-      date: po.approved_at, actor: po.approved_by ? getDisplayName(po.approved_by) : null, role: 'Finance',
+      // "Finance Team" while it waits; the approver's name once someone from Finance has approved it. (A rejection
+      // does not record who rejected, only the reason, so a rejected PO stays "Finance Team".)
+      date: po.approved_at, actor: po.approved_by ? getDisplayName(po.approved_by) : FINANCE_LABEL, role: 'Finance',
       note: isRejected ? po.rejection_reason : null,
     },
     {

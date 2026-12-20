@@ -37,7 +37,7 @@ draft ─► submitted ─► under_review ─► approved ─► processing* �
 **Submit** (`ReportPreview.jsx`):
 1. Generate the PDF (jsPDF + html2canvas), merge attachments (`pdf-lib`).
 2. Reference number `TNIE…` / `TNIV…`; `status = 'submitted'`; expenses become `reported`.
-3. Route decided from the total (`approval_rules`); `report_approvals` rows created (first `pending`, rest `waiting`, each `due_at` = +48 h). Auto-approve/auto-reject rules settle it on the spot.
+3. Route decided from the total (`approval_rules`); `report_approvals` rows created (first `pending`, rest `waiting`, each `due_at` = +48 h). Auto-approve/auto-reject rules settle it on the spot. Before any of that, a report that is completely out of policy (very late, or far over a per-person limit; see BUSINESS_RULES section 2) is returned automatically, and no approval rows are made except one rejected row named "Expense policy (automatic)".
 4. Advances applied oldest first into `report_advances`.
 5. Notify the first approver (in-app and email), confirm to the employee.
 

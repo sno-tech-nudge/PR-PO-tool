@@ -2,25 +2,11 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { getDisplayName } from '../../lib/directory'
 import { fetchAllRows } from '../../lib/fetchAllRows'
+import { prStageLabel } from '../../lib/approverNames'
 
 function fmtDate(d) {
   if (!d) return '—'
   return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-function currentStageLabel(pr) {
-  const approvals = pr.pr_approvals || []
-  if (pr.status === 'rejected') {
-    const rejectedAt = approvals.find(a => a.status === 'rejected')
-    return `Rejected${rejectedAt ? ` by ${rejectedAt.approver_name}` : ''}`
-  }
-  if (pr.status === 'po_generated') return 'PO Issued'
-  if (pr.status === 'approved') return 'Approved'
-  const approved = approvals.filter(a => a.status === 'approved')
-  const pending = approvals.find(a => a.status === 'pending')
-  if (!pending) return 'Submitted'
-  if (approved.length === 0) return `Pending — ${pending.approver_name}`
-  return `Approved by ${approved.map(a => a.approver_name).join(', ')}, pending ${pending.approver_name}`
 }
 
 function PRRow({ pr, onClick }) {
@@ -43,7 +29,7 @@ function PRRow({ pr, onClick }) {
         </div>
       </div>
       <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--action)', marginTop: '6px' }}>
-        {currentStageLabel(pr)}
+        {prStageLabel(pr)}
       </div>
     </div>
   )

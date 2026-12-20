@@ -40,6 +40,8 @@ Regenerate the file from the original with `npm run migration:vectors`; it is al
 - [ ] Choosing category "Other" demands a description.
 - [ ] Add expenses to a report; submit; route preview matches `approval_rules`; a reference `TNIE…` is created; expenses become `reported`.
 - [ ] Reject the report as an approver: expenses return to `saved`; the owner can reopen and resubmit.
+- [ ] A report with a line over 90 days old, or meals/hotel above twice the limit, is returned on submission with every reason listed (and a warning shows before submitting); a line with a PO or vendor, or with prior approval plus a reference, is not auto-returned; the employee can edit and resubmit.
+- [ ] Approval trails (expense report, PR, PO, vendor) show names: Finance is "Finance Team" until someone from Finance acts, then that person's name; pinned or small role pools are named while pending and next.
 - [ ] Delete a draft report: expenses are released, not deleted.
 - [ ] Same receipt image used twice (any user) is flagged; same invoice number and vendor flagged; split bill across a threshold flagged.
 - [ ] Offline: turn the network off, capture a receipt, turn it on, it uploads.

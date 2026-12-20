@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
-import { determineApprovalRoute, checkLargeClaimDonorMention, flagEntityContext, runAllChecks } from '../../lib/policyEngine'
+import { determineApprovalRoute, checkLargeClaimDonorMention, flagEntityContext, runAllChecks, evaluateAutoReject } from '../../lib/policyEngine'
 import { getApprovalRules } from '../../lib/approvalEngine'
 import { generateExpenseReportPDF, downloadPDF, uploadPDFToSupabase } from '../../lib/pdfGenerator'
 import { generateReportReference } from '../../lib/reportReference'
@@ -180,6 +180,9 @@ export default function ReportPreview({ expenses: expensesProp, results: results
   const poSectionValid = !poRelated || (!!selectedPOId && !!poPending && total <= poPending.pending)
   const period = getPeriod(expenses)
   const approvalRoute = determineApprovalRoute(expenses, rules)
+  // Completely out of policy (very late, or far over a per-person limit): the report is returned
+  // automatically on submit. Shown here first so the person can fix it before sending.
+  const autoReject = evaluateAutoReject(expenses)
   const entity = mostCommonEntity(expenses)
   const generatedAt = new Date().toLocaleString('en-IN', {
     day: 'numeric', month: 'short', year: 'numeric',
@@ -389,10 +392,15 @@ export default function ReportPreview({ expenses: expensesProp, results: results
         }
       }
 
-      sendReportEmail({
-        type: 'submitted', recipientEmail: user?.email, reportReference: reference,
-        amount: total, currentStep: 0,
-      })
+      // Worked out again now rather than reusing the on-screen answer, so the date check is as of submission.
+      const autoRejectNow = evaluateAutoReject(expenses)
+      // A report that is about to be returned automatically gets the "returned" email only, not "submitted" first.
+      if (!autoRejectNow.reject) {
+        sendReportEmail({
+          type: 'submitted', recipientEmail: user?.email, reportReference: reference,
+          amount: total, currentStep: 0,
+        })
+      }
 
       setGenerating(false)
       setSubmitting(false)
@@ -408,6 +416,7 @@ export default function ReportPreview({ expenses: expensesProp, results: results
         expenses,
         results,
         reportDetails,
+        autoReject: autoRejectNow,
       })
     } catch {
       setSubmitError('Could not submit. Please try again.')
@@ -443,7 +452,7 @@ export default function ReportPreview({ expenses: expensesProp, results: results
           period={period}
           expenseCount={expenses.length}
           total={total}
-          approvalRoute={approvalRoute}
+          approvalRoute={autoReject.reject ? { ...approvalRoute, label: 'None: returned automatically' } : approvalRoute}
           generatedAt={generatedAt}
           reportDetails={reportDetails}
           businessPurpose={reportDetails?.business_purpose}
@@ -483,6 +492,26 @@ export default function ReportPreview({ expenses: expensesProp, results: results
                 {total > poPending.pending && ` — this report's ₹${Number(total).toLocaleString('en-IN')} exceeds what's still pending on this PO.`}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Completely out of policy: this report will be returned automatically, with these reasons */}
+        {autoReject.reject && (
+          <div data-testid="auto-reject-warning" style={{ border: '1px solid var(--clay-text)', background: 'var(--clay-bg)', padding: '14px 16px', marginTop: '20px', borderRadius: 'var(--radius-sm)' }}>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--clay-text)', marginBottom: '6px' }}>
+              This report will be returned automatically
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.5, marginBottom: '8px' }}>
+              It is outside the expense policy, so it will not go to an approver.
+            </div>
+            {autoReject.reasons.map((r, i) => (
+              <div key={`${r.expenseId}:${r.rule}`} style={{ fontSize: '12px', color: 'var(--text)', lineHeight: 1.5, marginBottom: '4px' }}>
+                {i + 1}. {r.text}
+              </div>
+            ))}
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, marginTop: '8px' }}>
+              Go back and fix or remove these expenses first. If an approved exception covers one, record its approval reference under prior approval on that expense.
+            </div>
           </div>
         )}
 
@@ -580,7 +609,7 @@ export default function ReportPreview({ expenses: expensesProp, results: results
                 cursor: submitting || !poSectionValid || !advanceAnswered ? 'default' : 'pointer', borderRadius: 'var(--radius-sm)',
               }}
             >
-              {submitting ? 'Submitting…' : reportDetails?.rejection_reason ? 'Resubmit for approval' : 'Submit for approval'}
+              {submitting ? 'Submitting…' : autoReject.reject ? 'Submit anyway (will be returned)' : reportDetails?.rejection_reason ? 'Resubmit for approval' : 'Submit for approval'}
             </button>
           </div>
         </div>
