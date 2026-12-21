@@ -78,6 +78,8 @@ const NAV_ICON_PATHS = {
   advances: ['M7 3.5h10', 'M7 20.5h10', 'M8 3.5c0 3 1.5 4.5 4 8.5-2.5 4-4 5.5-4 8.5', 'M16 3.5c0 3-1.5 4.5-4 8.5 2.5 4 4 5.5 4 8.5'],
   'pr-list': ['M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 7 4.5z', 'M9.5 3h5v3h-5z', 'M9 11.5h6', 'M9 15.5h4'],
   'po-list': ['M20.5 7.8 12 3 3.5 7.8v8.4L12 21l8.5-4.8z', 'm3.5 7.8 8.5 4.8 8.5-4.8', 'M12 12.6V21'],
+  // PR PO is one sidebar tab holding both: the request sheet and the order box
+  'pr-po': ['M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 7 4.5z', 'M9.5 3h5v3h-5z', 'M9 11.5h6', 'M9 15.5h4'],
   vendors: ['M4 20.5h16', 'M6 20.5V6.5l6-3 6 3v14', 'M9.5 10h1', 'M13.5 10h1', 'M9.5 14h1', 'M13.5 14h1'],
   logs: ['M3 12h4l2.5-7 5 14 2.5-7H21'],
   settings: ['M4 7h9', 'M17 7h3', 'M4 12h3', 'M11 12h9', 'M4 17h11', 'M19 17h1', 'M15 7m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M9 12m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0', 'M17 17m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
@@ -122,7 +124,9 @@ const SCREEN_PARENT = {
   'approval-view': 'approvals',
   'pr-approval-view': 'approvals',
   'advance-approval-view': 'approvals',
-  'po-list': 'po-list',
+  // Purchase Requests and Purchase Orders share the one PR PO sidebar tab
+  'pr-list': 'pr-po',
+  'po-list': 'pr-po',
 }
 
 export default function App() {
@@ -533,8 +537,9 @@ export default function App() {
     ...(hasApprovalsView || hasHistoryView ? [{ key: hasApprovalsView ? 'approvals' : 'history', label: hasApprovalsView && hasHistoryView ? 'Approvals & History' : hasApprovalsView ? 'Approvals' : 'History', icon: hasApprovalsView ? '✓' : '☰' }] : []),
     ...(canAccessFinance(role)   ? [{ key: 'finance',   label: 'Finance',   icon: '₹' }] : []),
     { key: 'advances', label: 'Advances', icon: '⏱' },
-    { key: 'pr-list', label: 'Purchase Requests',  icon: '◫' },
-    { key: 'po-list', label: 'Purchase Orders',    icon: '◻' },
+    // Purchase Requests and Purchase Orders live together under one tab, with a
+    // switch at the top of the page (see PRPOTabs below).
+    { key: 'pr-po', label: 'PR PO', icon: '◫' },
     { key: 'vendors', label: canAccessFinance(role) ? 'Vendor Management' : 'Vendors', icon: '⬡' },
     // Everyone gets Settings now — admins see Team & Roles plus their own
     // profile there; everyone else just sees their own read-only profile.
@@ -549,8 +554,11 @@ export default function App() {
 
   function handleNavClick(key) {
     if (key === 'vendors') openVendorList()
-    if (key === 'pr-list') openPRList()
-    if (key === 'po-list') openPOList()
+    if (key === 'pr-po') {
+      // Opens on Purchase Requests; clicking it again while on Purchase Orders stays there.
+      if (appScreen === 'po-list') { openPOList(); return closeSidebarIfMobile() }
+      openPRList(); setAppScreen('pr-list'); return closeSidebarIfMobile()
+    }
     if (key === 'advances') openAdvanceList()
     // FinanceDashboard keeps its own drill-down state internally (tab,
     // vendor sub-screens, etc.) — App has nothing to reset directly, and
@@ -559,8 +567,18 @@ export default function App() {
     // remount, resetting all of FinanceDashboard's internal state for free.
     if (key === 'finance' && appScreen === 'finance') setFinanceResetKey(k => k + 1)
     setAppScreen(key)
-    if (isMobile) setSidebarOpen(false)
+    closeSidebarIfMobile()
   }
+  function closeSidebarIfMobile() { if (isMobile) setSidebarOpen(false) }
+
+  // The two views inside the PR PO tab. Each page below it is exactly as it was.
+  const prPoTabs = (
+    <ViewTabs
+      items={[['pr-list', 'Purchase Requests'], ['po-list', 'Purchase Orders']]}
+      value={appScreen}
+      onChange={(k) => { if (k === 'pr-list') openPRList(); else openPOList(); setAppScreen(k) }}
+    />
+  )
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--taupe-50)' }}>
@@ -632,7 +650,7 @@ export default function App() {
             return (
               <div
                 key={key}
-                data-tour-anchor={key === 'pr-list' ? 'pr-nav' : `nav-${key}`}
+                data-tour-anchor={key === 'pr-po' ? 'pr-nav' : `nav-${key}`}
                 onClick={() => handleNavClick(key)}
                 title={rail ? label : undefined}
                 className="sidebar-item"
@@ -1195,7 +1213,10 @@ export default function App() {
 
         {/* ── PO screens ── */}
         {appScreen === 'po-list' && poSubScreen === 'list' && (
-          <POList user={user} onViewPO={openPODetail} />
+          <div>
+            {prPoTabs}
+            <POList user={user} onViewPO={openPODetail} />
+          </div>
         )}
         {appScreen === 'po-list' && poSubScreen === 'detail' && (
           <PODetail poId={viewingPOId} user={user} onBack={openPOList} onViewAuditTrail={openAuditTrail} onRaiseReportFromPO={handleRaiseReportFromPO} />
@@ -1216,9 +1237,12 @@ export default function App() {
 
         {/* ── PR screens ── */}
         {appScreen === 'pr-list' && prSubScreen === 'list' && (
-          isPRApproverOnly
-            ? <PRApproverDashboard onViewPR={openPRDetail} />
-            : <PRList user={user} onViewPR={openPRDetail} onCreatePR={openPRCreate} onResumeDraft={openPRDraftEdit} />
+          <div>
+            {prPoTabs}
+            {isPRApproverOnly
+              ? <PRApproverDashboard onViewPR={openPRDetail} />
+              : <PRList user={user} onViewPR={openPRDetail} onCreatePR={openPRCreate} onResumeDraft={openPRDraftEdit} />}
+          </div>
         )}
         {appScreen === 'pr-list' && prSubScreen === 'form' && (
           <PRForm
