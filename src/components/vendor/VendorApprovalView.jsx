@@ -87,7 +87,7 @@ export default function VendorApprovalView({ vendor, user, onBack, onActioned })
       })
     } catch { /* non-blocking — the vendor is already approved above */ }
     sendVendorEmail({
-      type: 'approved', vendorOrgName: vendor.org_name, vendorId: vendor.vendor_id,
+      type: 'approved', vendorOrgName: vendor.org_name, vendorId: vendor.vendor_id, vendorUuid: vendor.id,
       recipientEmail: vendor.submitted_by, actorName: user.name || user.email, comment,
     })
     onActioned('approved')
@@ -116,7 +116,7 @@ export default function VendorApprovalView({ vendor, user, onBack, onActioned })
       })
     } catch { /* non-blocking — the vendor is already rejected above */ }
     sendVendorEmail({
-      type: 'rejected', vendorOrgName: vendor.org_name, vendorId: vendor.vendor_id,
+      type: 'rejected', vendorOrgName: vendor.org_name, vendorId: vendor.vendor_id, vendorUuid: vendor.id,
       recipientEmail: vendor.submitted_by, actorName: user.name || user.email, reason: reason.trim(),
     })
     onActioned('rejected')

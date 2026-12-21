@@ -64,7 +64,7 @@ Output files: `01_schema.sql`, `02_data.sql`, `03_sequences_setval.sql`, `04_eve
    Failures, if any, are written to `storage_copy_failures.json`. Re-run until it is empty.
 5. **Deploy the code** (this repo) to the new host with these environment variables, from `inventory.json`:
    - Browser build: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (the NEW project's)
-   - Server: `GEMINI_API_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SLACK_WEBHOOK_URL`, `CRON_SECRET`
+   - Server: `GEMINI_API_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `APP_BASE_URL` (optional, the address emails link back to), `SLACK_WEBHOOK_URL`, `CRON_SECRET`
    - The host must run `api/*.js` as serverless functions and call `/api/reminders` daily at 03:30 UTC
      (`vercel.json` does this on Vercel; elsewhere set up the equivalent scheduler with the `CRON_SECRET` header).
 6. **Smoke test** (see below), then switch the domain / tell people the new address, then end maintenance.

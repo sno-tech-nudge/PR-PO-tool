@@ -78,6 +78,8 @@ const NAV_ICON_PATHS = {
   advances: ['M7 3.5h10', 'M7 20.5h10', 'M8 3.5c0 3 1.5 4.5 4 8.5-2.5 4-4 5.5-4 8.5', 'M16 3.5c0 3-1.5 4.5-4 8.5 2.5 4 4 5.5 4 8.5'],
   'pr-list': ['M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 7 4.5z', 'M9.5 3h5v3h-5z', 'M9 11.5h6', 'M9 15.5h4'],
   'po-list': ['M20.5 7.8 12 3 3.5 7.8v8.4L12 21l8.5-4.8z', 'm3.5 7.8 8.5 4.8 8.5-4.8', 'M12 12.6V21'],
+  // Expenses is one sidebar tab holding New Expense, My Expenses and History
+  expenses: ['M6 3.5h12v17l-2.5-1.7-1.75 1.7-1.75-1.7-1.75 1.7-1.75-1.7L6 20.5z', 'M9.5 8.5h5', 'M9.5 12h5'],
   // PR PO is one sidebar tab holding both: the request sheet and the order box
   'pr-po': ['M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 7 4.5z', 'M9.5 3h5v3h-5z', 'M9 11.5h6', 'M9 15.5h4'],
   vendors: ['M4 20.5h16', 'M6 20.5V6.5l6-3 6 3v14', 'M9.5 10h1', 'M13.5 10h1', 'M9.5 14h1', 'M13.5 14h1'],
@@ -113,14 +115,16 @@ function SidebarToggleIcon({ collapsed }) {
 
 // Sub-screens map to their parent nav key for sidebar highlight
 const SCREEN_PARENT = {
-  capture: 'list',
-  details: 'list',
-  policy: 'list',
+  // New Expense, My Expenses and History share the one Expenses sidebar tab
+  capture: 'expenses',
+  details: 'expenses',
+  policy: 'expenses',
+  'my-expenses': 'expenses',
+  history: 'expenses',
   layer4: 'list',
   layer5: 'list',
   status: 'list',
   reimbursed: 'list',
-  history: 'approvals',
   'approval-view': 'approvals',
   'pr-approval-view': 'approvals',
   'advance-approval-view': 'approvals',
@@ -290,16 +294,30 @@ export default function App() {
     return () => { supabase.removeChannel(channel) }
   }, [currentReportId])
 
-  // Deep link support — Slack notifications link back with ?type=pr|po&id=...
-  // so a click lands directly on that record instead of just opening the app.
+  // Deep link support — Slack messages and emails link back with ?type=...&id=...[&view=...] so a click lands
+  // directly on that record instead of just opening the app. If the person is not signed in yet, the link waits
+  // (it is only cleared once handled) and opens as soon as they are.
+  //   type: report | pr | po | vendor | advance      view: view (default) | edit | approve
+  // A returned report opens straight into its editor from 'view' or 'edit' (see handleViewReport); 'approve' is
+  // for the approver's own decision screen.
   useEffect(() => {
     if (!user) return
     const params = new URLSearchParams(window.location.search)
     const type = params.get('type')
     const id = params.get('id')
-    if (!type || !id) return
-    if (type === 'pr') { setAppScreen('pr-list'); setViewingPRId(id); setPRSubScreen('detail') }
+    const view = params.get('view')
+    if (!type || (!id && type !== 'advance')) return
+    if (type === 'pr') {
+      if (view === 'approve') { setApprovingPRId(id); setAppScreen('pr-approval-view') }
+      else { setAppScreen('pr-list'); setViewingPRId(id); setPRSubScreen('detail') }
+    }
     if (type === 'po') { setAppScreen('po-list'); setViewingPOId(id); setPOSubScreen('detail') }
+    if (type === 'report') {
+      if (view === 'approve') { setApprovalReportId(id); setAppScreen('approval-view') }
+      else handleViewReport(id)
+    }
+    if (type === 'vendor') openVendorSmart(id)
+    if (type === 'advance') handleNavClick('advances')
     window.history.replaceState({}, '', window.location.pathname)
   }, [user])
 
@@ -523,18 +541,12 @@ export default function App() {
 
   const navItems = [
     { key: 'list',    label: 'Home',              icon: '⊞' },
-    // Finance doesn't submit expenses/reports themselves, so their own
-    // History (of expense submissions) isn't relevant to them. Expense
-    // reporting is "coming soon" for employees during this testing round
-    // (Vendor/PR/PO only), so History is hidden for them too rather than
-    // linking to a feature that isn't open yet.
-    // Finance doesn't file its own expense reports, so it stays excluded
-    // here too — but this one is otherwise open to everyone, including
-    // employees, since raising a report from what's already been saved is
-    // core to what they'd use it for.
-    ...(role !== 'finance' ? [{ key: 'my-expenses', label: 'My Expenses', icon: '🧾' }] : []),
-    // Approvals and History share one tab. Roles with only one of them just get that one.
-    ...(hasApprovalsView || hasHistoryView ? [{ key: hasApprovalsView ? 'approvals' : 'history', label: hasApprovalsView && hasHistoryView ? 'Approvals & History' : hasApprovalsView ? 'Approvals' : 'History', icon: hasApprovalsView ? '✓' : '☰' }] : []),
+    // New Expense, My Expenses and History share one tab, with a switch at the top
+    // of the page (see expensesTabs below). Finance doesn't file its own expense
+    // reports, so it has no Expenses tab; employees get New Expense and My
+    // Expenses but no History (see hasHistoryView).
+    ...(role !== 'finance' ? [{ key: 'expenses', label: 'Expenses', icon: '🧾' }] : []),
+    ...(hasApprovalsView ? [{ key: 'approvals', label: 'Approvals', icon: '✓' }] : []),
     ...(canAccessFinance(role)   ? [{ key: 'finance',   label: 'Finance',   icon: '₹' }] : []),
     { key: 'advances', label: 'Advances', icon: '⏱' },
     // Purchase Requests and Purchase Orders live together under one tab, with a
@@ -549,10 +561,14 @@ export default function App() {
     { key: 'settings', label: 'Settings', icon: '⚙' },
   ]
 
-  let activeNav = SCREEN_PARENT[appScreen] || appScreen
-  if (activeNav === 'approvals' && !hasApprovalsView) activeNav = 'history'
+  const activeNav = SCREEN_PARENT[appScreen] || appScreen
 
   function handleNavClick(key) {
+    if (key === 'expenses') {
+      // Opens on New Expense; clicking it again while on My Expenses or History stays there.
+      if (appScreen === 'my-expenses' || appScreen === 'history') return closeSidebarIfMobile()
+      handleAddAnother(); return closeSidebarIfMobile()
+    }
     if (key === 'vendors') openVendorList()
     if (key === 'pr-po') {
       // Opens on Purchase Requests; clicking it again while on Purchase Orders stays there.
@@ -570,6 +586,15 @@ export default function App() {
     closeSidebarIfMobile()
   }
   function closeSidebarIfMobile() { if (isMobile) setSidebarOpen(false) }
+
+  // The views inside the Expenses tab. Each page below it is exactly as it was.
+  const expensesTabs = (
+    <ViewTabs
+      items={[['capture', 'New Expense'], ['my-expenses', 'My Expenses'], ...(hasHistoryView ? [['history', 'History']] : [])]}
+      value={appScreen}
+      onChange={(k) => { if (k === 'capture') handleAddAnother(); else setAppScreen(k) }}
+    />
+  )
 
   // The two views inside the PR PO tab. Each page below it is exactly as it was.
   const prPoTabs = (
@@ -795,8 +820,11 @@ export default function App() {
         )}
 
         {appScreen === 'capture' && (
-          <div style={{ padding: '32px 24px' }}>
-            <NewExpense user={user} onContinueToDetails={handleContinueToDetails} onBack={() => setAppScreen('list')} />
+          <div>
+            {role !== 'finance' && expensesTabs}
+            <div style={{ padding: '32px 24px' }}>
+              <NewExpense user={user} onContinueToDetails={handleContinueToDetails} onBack={() => setAppScreen('list')} />
+            </div>
           </div>
         )}
 
@@ -953,6 +981,7 @@ export default function App() {
               onViewVendor={openVendorSmart}
               onOpenReportApproval={(id) => { setApprovalReportId(id); setAppScreen('approval-view') }}
               onOpenMyExpenses={() => setAppScreen('my-expenses')}
+              onOpenAdvances={() => handleNavClick('advances')}
             />
           </div>
         )}
@@ -1021,7 +1050,6 @@ export default function App() {
         {/* ── Approvals hub ── */}
         {appScreen === 'approvals' && (
           <div>
-            {hasHistoryView && <ViewTabs items={[['approvals', 'Approvals'], ['history', 'History']]} value="approvals" onChange={setAppScreen} />}
             <div style={{
               display: 'flex', padding: '0 24px',
               background: 'var(--surface-card)', borderBottom: '1px solid var(--taupe-200)',
@@ -1123,7 +1151,7 @@ export default function App() {
 
         {appScreen === 'history' && (
           <div>
-            {hasApprovalsView && <ViewTabs items={[['approvals', 'Approvals'], ['history', 'History']]} value="history" onChange={setAppScreen} />}
+            {expensesTabs}
             <ExpenseHistoryScreen
               user={user}
               onViewReport={handleViewReport}
@@ -1133,11 +1161,14 @@ export default function App() {
         )}
 
         {appScreen === 'my-expenses' && (
-          <ExpenseSelector
-            user={user}
-            standalone
-            onRaiseReport={handleRaiseReportFromSelection}
-          />
+          <div>
+            {expensesTabs}
+            <ExpenseSelector
+              user={user}
+              standalone
+              onRaiseReport={handleRaiseReportFromSelection}
+            />
+          </div>
         )}
 
         {/* ── Advance screens ── */}

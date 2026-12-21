@@ -6,6 +6,7 @@ const hi = {
   'Expense Tracker': 'खर्च ट्रैकर',
   'Home': 'मुख्य पृष्ठ',
   'History': 'इतिहास',
+  'Expenses': 'खर्च',
   'My Expenses': 'मेरे खर्च',
   'Approvals': 'अनुमोदन',
   'Finance': 'वित्त',
@@ -32,6 +33,10 @@ const hi = {
   'to attach': 'संलग्न करने के लिए',
 
   // ── Home ──
+  'Where is my report?': 'मेरी रिपोर्ट कहाँ है?',
+  'In progress': 'प्रगति में',
+  'Settled': 'निपटाए गए',
+  'Show fewer': 'कम दिखाएँ',
   'Unreported': 'रिपोर्ट नहीं किए',
   'In Review': 'समीक्षा में',
   'Reimbursed': 'प्रतिपूर्ति हुई',

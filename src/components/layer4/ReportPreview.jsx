@@ -397,7 +397,7 @@ export default function ReportPreview({ expenses: expensesProp, results: results
       // A report that is about to be returned automatically gets the "returned" email only, not "submitted" first.
       if (!autoRejectNow.reject) {
         sendReportEmail({
-          type: 'submitted', recipientEmail: user?.email, reportReference: reference,
+          reportId: report.id, type: 'submitted', recipientEmail: user?.email, reportReference: reference,
           amount: total, currentStep: 0,
         })
       }

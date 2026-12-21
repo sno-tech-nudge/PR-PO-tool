@@ -108,7 +108,7 @@ export async function createApprovalRecords(reportId, totalAmount, supabaseClien
       .eq('id', reportId)
       .maybeSingle()
     if (report) {
-      sendReportEmail({
+      sendReportEmail({ reportId,
         type: status === 'approved' ? 'advanced' : 'rejected',
         recipientEmail: report.employee_email, reportReference: report.report_reference,
         amount: report.total_amount, actorName: 'Approval rules', reason: patch.rejection_reason,
@@ -178,7 +178,7 @@ export async function autoRejectReport(reportId, message, supabaseClient) {
     action: 'status_change', fromValue: 'submitted', toValue: 'rejected',
     actor: { name: AUTO_POLICY_NAME }, note: message,
   })
-  sendReportEmail({
+  sendReportEmail({ reportId,
     type: 'rejected', recipientEmail: report.employee_email, reportReference: report.report_reference,
     actorName: AUTO_POLICY_NAME, reason: message,
   })
@@ -241,11 +241,11 @@ export async function processApproval(
       // The Accounts team's step: give the report an owner straight away.
       if (nextApproval.required_role === 'finance') autoAssignReport(reportId)
 
-      sendReportEmail({
+      sendReportEmail({ reportId,
         type: 'advanced', recipientEmail: report?.employee_email, reportReference: report?.report_reference,
         amount: report?.total_amount, actorName: approverName, nextLevelLabel: nextApproval.approver_name, currentStep: 1,
       })
-      getApproverEmailsForLevel(nextApproval.required_role).then(emails => sendReportEmail({
+      getApproverEmailsForLevel(nextApproval.required_role).then(emails => sendReportEmail({ reportId,
         type: 'action_needed', recipientEmail: emails, reportReference: report?.report_reference,
         amount: report?.total_amount, nextLevelLabel: nextApproval.approver_name,
       }))
@@ -257,11 +257,11 @@ export async function processApproval(
       logActivity({ entityType: 'report', entityId: reportId, entityRef: report?.report_reference, action: 'status_change', fromValue: 'under_review', toValue: 'approved', actor, onBehalfOf })
       autoAssignReport(reportId)
 
-      sendReportEmail({
+      sendReportEmail({ reportId,
         type: 'advanced', recipientEmail: report?.employee_email, reportReference: report?.report_reference,
         amount: report?.total_amount, actorName: approverName, nextLevelLabel: 'Finance (reimbursement processing)', currentStep: 2,
       })
-      getEmailsByRole('finance').then(emails => sendReportEmail({
+      getEmailsByRole('finance').then(emails => sendReportEmail({ reportId,
         type: 'action_needed', recipientEmail: emails, reportReference: report?.report_reference,
         amount: report?.total_amount, nextLevelLabel: 'Finance processing',
       }))
@@ -294,7 +294,7 @@ export async function processApproval(
       await supabaseClient.from('expense_details').update({ status: 'saved' }).in('id', expenseIds)
     }
 
-    sendReportEmail({
+    sendReportEmail({ reportId,
       type: 'rejected', recipientEmail: report?.employee_email, reportReference: report?.report_reference,
       actorName: approverName, reason: notes,
     })

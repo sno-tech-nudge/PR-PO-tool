@@ -69,7 +69,7 @@ Expected: 766 files, about 185 MB (at the snapshot).
 Set these in the new host's environment (names from `INTEGRATIONS_AND_API.md`):
 
 - **Build time (browser):** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, from the **new** project.
-- **Server:** `GEMINI_API_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SLACK_WEBHOOK_URL`, `CRON_SECRET`.
+- **Server:** `GEMINI_API_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `APP_BASE_URL` (optional, the address emails link back to), `SLACK_WEBHOOK_URL`, `CRON_SECRET`.
 
 Deploy: `npm run build` produces `dist/`; serve it as a single-page app (every path that is not `/api/` returns `index.html`) and run `api/*.js` as Node functions. On Vercel this is automatic (`vercel.json`). Elsewhere, schedule a daily `GET /api/reminders` at 03:30 UTC with header `Authorization: Bearer <CRON_SECRET>`.
 Do **not** deploy `api/intake/*` (Nucleus; excluded on purpose). Removing those files from the new repository is fine.

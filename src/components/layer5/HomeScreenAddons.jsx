@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
 import { canAccessApprovals, canAccessFinance, isObserver } from '../../lib/auth'
 import { STATUS_STEP } from '../../lib/approvalEngine'
+import { preloadApproverRoster } from '../../lib/approverNames'
+import { buildTrackerItems, TRACKER_TYPE_LABEL } from '../../lib/submissionTracker'
 import { avgTAT } from '../../lib/tat'
 import NeedsYouStrip from './NeedsYouStrip'
 import StatusTimeline from './StatusTimeline'
@@ -11,6 +13,12 @@ import StatusTimeline from './StatusTimeline'
 const PR_PIPELINE_STATUSES = ['submitted', 'approved']
 const REPORT_PIPELINE_STATUSES = ['submitted', 'under_review', 'approved', 'processing']
 const APPROVER_QUEUE_ROLES = ['fl', 'finance', 'coo']
+const TRACKER_VISIBLE = 5
+const TRACKER_TONE = {
+  returned: { color: 'var(--clay-text)', bg: 'var(--clay-bg)' },
+  progress: { color: 'var(--action)', bg: 'var(--action-bg)' },
+  settled:  { color: 'var(--moss-text)', bg: 'var(--moss-bg)' },
+}
 
 const STATUS_BADGE = {
   draft:        { label: 'Draft',      color: 'var(--text-muted)', bg: 'var(--taupe-100)' },
@@ -60,7 +68,7 @@ export default function HomeScreenAddons({
   user, onViewReport,
   onResumePRDraft, onResumeVendorDraft,
   onOpenExpenseApprovals, onOpenPRApprovals, onOpenFinance,
-  onViewPR, onViewVendor, onOpenReportApproval, onOpenMyExpenses,
+  onViewPR, onViewVendor, onOpenReportApproval, onOpenMyExpenses, onOpenAdvances,
 }) {
   const [stats, setStats]                 = useState(null)
   const [recentReports, setRecentReports] = useState([])
@@ -69,8 +77,81 @@ export default function HomeScreenAddons({
   const [recentActivity, setRecentActivity] = useState([])
   const [approvalQueue, setApprovalQueue] = useState([])
   const [personalMini, setPersonalMini]   = useState(null)
+  // "Where is my report?" — everything this person has raised, and where it is now
+  const [trackerItems, setTrackerItems]   = useState([])
+  const [trackerView, setTrackerView]     = useState('progress') // 'progress' | 'settled'
+  const [trackerAll, setTrackerAll]       = useState(false)
+  const trackerRef = useRef(null)
+  const [scrollTick, setScrollTick]   = useState(0)
 
-  useEffect(() => { load() }, [user?.email])
+  useEffect(() => { load(); loadTracker() }, [user?.email])
+
+  async function loadTracker() {
+    const emails = user?.ownEmails || []
+    if (!emails.length) return
+    try {
+      const [members, { data: reports }, { data: prs }, { data: vendors }, { data: advances }] = await Promise.all([
+        preloadApproverRoster(),
+        supabase.from('expense_reports')
+          .select('id, report_reference, total_amount, status, created_at')
+          .in('employee_email', emails)
+          .in('status', ['submitted', 'under_review', 'processing', 'rejected', 'approved', 'reimbursed'])
+          .order('created_at', { ascending: false }).limit(100),
+        supabase.from('purchase_requests')
+          .select('id, pr_number, amount, status, submitted_at, created_at')
+          .in('requested_by', emails)
+          .in('status', ['submitted', 'approved', 'rejected', 'po_generated'])
+          .order('created_at', { ascending: false }).limit(100),
+        supabase.from('vendors')
+          .select('id, org_name, vendor_id, status, submitted_at, created_at, approved_at, rejected_at, rejected_by')
+          .in('submitted_by', emails)
+          .in('status', ['pending', 'approved', 'rejected'])
+          .order('created_at', { ascending: false }).limit(100),
+        supabase.from('advances')
+          .select('id, amount, status, created_at')
+          .in('requested_by', emails)
+          .in('status', ['pending_approval', 'approved', 'rejected', 'auto_rejected', 'recorded'])
+          .order('created_at', { ascending: false }).limit(50),
+      ])
+      const reportIds = (reports || []).map(r => r.id)
+      const prIds = (prs || []).map(p => p.id)
+      const [{ data: reportApprovals }, { data: prApprovals }] = await Promise.all([
+        reportIds.length ? supabase.from('report_approvals').select('*').in('report_id', reportIds) : Promise.resolve({ data: [] }),
+        prIds.length ? supabase.from('pr_approvals').select('*').in('pr_id', prIds) : Promise.resolve({ data: [] }),
+      ])
+      setTrackerItems(buildTrackerItems({
+        reports: reports || [], reportApprovals: reportApprovals || [],
+        prs: prs || [], prApprovals: prApprovals || [],
+        vendors: vendors || [], advances: advances || [],
+      }, members))
+    } catch (err) {
+      // Best effort: Home still works without the tracker.
+      console.error('Could not load the tracker:', err)
+    }
+  }
+
+  function showTracker(view) {
+    setTrackerView(view)
+    setTrackerAll(false)
+    setScrollTick(t => t + 1)
+  }
+  // Scrolls once the list has switched to the view the tile asked for.
+  useEffect(() => {
+    if (scrollTick > 0) trackerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [scrollTick])
+
+  function openTrackerItem(item) {
+    if (item.type === 'report') onViewReport?.(item.id)
+    else if (item.type === 'pr') onViewPR?.(item.id)
+    else if (item.type === 'vendor') onViewVendor?.(item.id)
+    else onOpenAdvances?.()
+  }
+
+  // A stat tile that opens something is a real button, reachable by keyboard.
+  const tileAction = (go, enabled = true) => enabled ? {
+    role: 'button', tabIndex: 0, onClick: go,
+    onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } },
+  } : {}
 
   async function load() {
     // Almost always just [user.email] — broader only for the handful of
@@ -262,15 +343,15 @@ export default function HomeScreenAddons({
       {/* Stat cards */}
       {stats && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '24px' }}>
-          <div style={{ background: 'var(--taupe-50)', border: '1px solid var(--taupe-200)', borderRadius: 'var(--radius-lg)', padding: '14px 12px' }}>
+          <div {...tileAction(() => onOpenMyExpenses?.(), user?.role !== 'finance')} style={{ background: 'var(--taupe-50)', border: '1px solid var(--taupe-200)', borderRadius: 'var(--radius-lg)', padding: '14px 12px', cursor: user?.role !== 'finance' ? 'pointer' : 'default' }}>
             <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--ink)', lineHeight: 1 }}>{stats.unreported}</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '5px', lineHeight: 1.3 }}>Unreported</div>
           </div>
-          <div style={{ background: 'var(--action-bg)', border: '1px solid var(--action-bg)', borderRadius: 'var(--radius-lg)', padding: '14px 12px' }}>
+          <div {...tileAction(() => showTracker('progress'), trackerItems.length > 0)} style={{ background: 'var(--action-bg)', border: '1px solid var(--action-bg)', borderRadius: 'var(--radius-lg)', padding: '14px 12px', cursor: trackerItems.length > 0 ? 'pointer' : 'default' }}>
             <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--action)', lineHeight: 1 }}>{stats.inReview}</div>
             <div style={{ fontSize: '11px', color: 'var(--action)', opacity: 0.8, marginTop: '5px', lineHeight: 1.3 }}>In Review</div>
           </div>
-          <div style={{ background: 'var(--moss-bg)', border: '1px solid var(--moss-border)', borderRadius: 'var(--radius-lg)', padding: '14px 12px' }}>
+          <div {...tileAction(() => showTracker('settled'), trackerItems.length > 0)} style={{ background: 'var(--moss-bg)', border: '1px solid var(--moss-border)', borderRadius: 'var(--radius-lg)', padding: '14px 12px', cursor: trackerItems.length > 0 ? 'pointer' : 'default' }}>
             <div style={{ fontSize: stats.reimbursed >= 10000 ? '15px' : '20px', fontWeight: 800, color: 'var(--moss-text)', lineHeight: 1 }}>
               ₹{stats.reimbursed.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
             </div>
@@ -278,6 +359,66 @@ export default function HomeScreenAddons({
           </div>
         </div>
       )}
+
+      {/* Where is my report? — everything this person has raised (expense
+          reports, purchase requests, vendors, advances) and who has it now.
+          Only rendered once there is something to show. */}
+      {trackerItems.length > 0 && (() => {
+        const shown = trackerItems.filter(i => (trackerView === 'settled' ? i.tone === 'settled' : i.tone !== 'settled'))
+        const visible = trackerAll ? shown : shown.slice(0, TRACKER_VISIBLE)
+        const countOf = v => trackerItems.filter(i => (v === 'settled' ? i.tone === 'settled' : i.tone !== 'settled')).length
+        return (
+          <div ref={trackerRef} style={{ marginBottom: '24px', scrollMarginTop: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', marginBottom: '10px', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                Where is my report?
+              </div>
+              <div role="tablist" style={{ display: 'flex', gap: '14px' }}>
+                {[['progress', 'In progress'], ['settled', 'Settled']].map(([key, label]) => (
+                  <button
+                    key={key} role="tab" aria-selected={trackerView === key} type="button"
+                    onClick={() => { setTrackerView(key); setTrackerAll(false) }}
+                    style={{
+                      background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px',
+                      fontWeight: trackerView === key ? 700 : 500,
+                      color: trackerView === key ? 'var(--ink)' : 'var(--text-muted)',
+                      borderBottom: trackerView === key ? '2px solid var(--action)' : '2px solid transparent',
+                    }}
+                  >
+                    {label} ({countOf(key)})
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ border: '1px solid var(--taupe-200)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
+              {visible.length === 0 && (
+                <div style={{ padding: '14px 16px', fontSize: '12px', color: 'var(--text-muted)', background: 'var(--surface-card)' }}>
+                  {trackerView === 'settled' ? 'Nothing has been settled in the last 30 days.' : 'Nothing is waiting right now.'}
+                </div>
+              )}
+              {visible.map((item, i) => (
+                <TaskRow
+                  key={item.key}
+                  title={item.title}
+                  subtitle={item.line}
+                  badge={TRACKER_TYPE_LABEL[item.type]}
+                  badgeColor={TRACKER_TONE[item.tone].color} badgeBg={TRACKER_TONE[item.tone].bg}
+                  last={i === visible.length - 1}
+                  onClick={() => openTrackerItem(item)}
+                />
+              ))}
+            </div>
+            {shown.length > TRACKER_VISIBLE && (
+              <button
+                type="button" onClick={() => setTrackerAll(v => !v)}
+                style={{ marginTop: '8px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px', fontWeight: 600, color: 'var(--action)' }}
+              >
+                {trackerAll ? 'Show fewer' : `Show all (${shown.length})`}
+              </button>
+            )}
+          </div>
+        )
+      })()}
 
       {/* Pending tasks — drafts you can resume, plus anything waiting on
           your role to approve. Only rendered when there's actually

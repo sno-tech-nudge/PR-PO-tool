@@ -102,11 +102,11 @@ export async function approvePRLevel({ prId, approvals, user, pr, onBehalfOf }) 
     const timelineForNext = updatedApprovals.map(a => (a.id === nextWaiting.id ? { ...a, status: 'pending' } : a))
     const timelineSteps = buildPRTimelineSteps('submitted', timelineForNext)
     sendPREmail({
-      type: 'advanced', recipientEmail: pr?.requested_by, prNumber: pr?.pr_number,
+      prId, type: 'advanced', recipientEmail: pr?.requested_by, prNumber: pr?.pr_number,
       amount: pr?.amount, actorName: user.name, nextLevelLabel: nextWaiting.approver_name, timelineSteps,
     });
     getApprovalLevelRecipients({ requiredRole: nextWaiting.required_role, requiredApproverEmail: nextWaiting.required_approver_email }).then(emails => sendPREmail({
-      type: 'action_needed', recipientEmail: emails, prNumber: pr?.pr_number,
+      prId, type: 'action_needed', recipientEmail: emails, prNumber: pr?.pr_number,
       amount: pr?.amount, nextLevelLabel: nextWaiting.approver_name, timelineSteps,
     }))
 
@@ -130,7 +130,7 @@ export async function approvePRLevel({ prId, approvals, user, pr, onBehalfOf }) 
   }
 
   sendPREmail({
-    type: 'advanced', recipientEmail: pr?.requested_by, prNumber: pr?.pr_number,
+    prId, type: 'advanced', recipientEmail: pr?.requested_by, prNumber: pr?.pr_number,
     amount: pr?.amount, actorName: user.name, nextLevelLabel: 'Finance (PO issuance)',
     timelineSteps: buildPRTimelineSteps('approved', updatedApprovals),
   })
@@ -163,7 +163,7 @@ export async function createPendingPO({ prId, pr, amount }) {
     }))
     notifySlack(`📦 PO <${recordUrl('po', newPO.id)}|${poNumber}> created for PR ${pr?.pr_number || ''} — ${fmtAmt(poAmount)} — awaiting *Finance* approval.`)
     getPOApproverRecipients().then(emails => sendPREmail({
-      type: 'action_needed', recipientEmail: emails, prNumber: pr?.pr_number,
+      poId: newPO.id, type: 'action_needed', recipientEmail: emails, prNumber: pr?.pr_number,
       amount: poAmount, nextLevelLabel: 'Finance (PO issuance)',
     }))
     return newPO
@@ -234,7 +234,7 @@ export async function approvePO({ po, pr, user, setPOData, onBehalfOf }) {
     notifySlack(`✅ PO <${recordUrl('po', po.id)}|${po.po_number}> approved & issued by ${user.name} — ${fmtAmt(po.amount)} (PR ${pr.pr_number}).`)
 
     sendPREmail({
-      type: 'finalized', recipientEmail: pr.requested_by, prNumber: pr.pr_number,
+      poId: po.id, type: 'finalized', recipientEmail: pr.requested_by, prNumber: pr.pr_number,
       amount: po.amount, poNumber: po.po_number,
       timelineSteps: buildPRTimelineSteps('po_generated', []),
     })
@@ -273,7 +273,7 @@ export async function rejectPO({ poId, reason, po, user, pr, onBehalfOf }) {
   }
   if (pr) {
     sendPREmail({
-      type: 'rejected', recipientEmail: pr.requested_by, prNumber: pr.pr_number,
+      poId, type: 'rejected', recipientEmail: pr.requested_by, prNumber: pr.pr_number,
       actorName: user?.name, reason,
     })
   }
@@ -312,7 +312,7 @@ export async function rejectPRLevel({ prId, approvals, pr, user, reason, onBehal
   } catch { /* non-blocking — the PR is already rejected above */ }
   notifySlack(`❌ PR <${recordUrl('pr', prId)}|${pr?.pr_number || prId}> rejected by ${user.name}. Reason: ${reason}`)
   sendPREmail({
-    type: 'rejected', recipientEmail: pr?.requested_by, prNumber: pr?.pr_number,
+    prId, type: 'rejected', recipientEmail: pr?.requested_by, prNumber: pr?.pr_number,
     actorName: user.name, reason,
   })
   return { ok: true }

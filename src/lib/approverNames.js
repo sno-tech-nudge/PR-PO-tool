@@ -46,6 +46,11 @@ function nameOf(email, members) {
   return fromRoster?.name || email
 }
 
+// A person's display name from their email (directory first, then the roster), or the email itself.
+export function personName(email, members = roster) {
+  return nameOf(email, members)
+}
+
 export function isFinanceStep({ requiredRole, label } = {}) {
   // The PR Approver step is also done by Finance people, so it follows the same rule.
   return requiredRole === 'finance' || requiredRole === 'finance_admin' || requiredRole === 'pr_approver' || /finance/i.test(label || '')
