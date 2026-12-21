@@ -11,6 +11,7 @@ Everything the app needs **outside** the database dump. The machine-readable twi
 | `GEMINI_API_KEY` | `api/ai/proxy.js` → `src/lib/gemini.js` | Vision/OCR |
 | `GROQ_API_KEY` | `api/ai/proxy.js` → `src/lib/groq.js` | Text AI |
 | `RESEND_API_KEY` | `api/send-email.js` | Email sending. Missing → the route returns 500 and the app carries on silently |
+| `APP_BASE_URL` | `api/send-email.js` | Optional. The site the button in each email opens, no trailing slash. Default: `https://pr-po-tool.vercel.app` |
 | `RESEND_FROM_EMAIL` | `api/send-email.js` | From address, must use a Resend-verified domain. Default if unset: `The Nudge Institute <onboarding@resend.dev>` (Resend's sandbox, which only delivers to the account owner) |
 | `SLACK_WEBHOOK_URL` | `api/notify-slack.js`, `api/reminders.js` | Slack incoming webhook. Unset → Slack is skipped silently |
 | `CRON_SECRET` | `api/reminders.js` | If set, the reminder route demands `Authorization: Bearer <value>` |

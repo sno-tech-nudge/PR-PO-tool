@@ -557,6 +557,7 @@ export default function PRForm({ user, existingPR = null, onSaved, onBack }) {
       notifySlack(`📝 New PR raised: <${recordUrl('pr', prId)}|${prNumber}> — ₹${bd.total.toLocaleString('en-IN')} (${categoriesLabel}) by ${user.name}. Awaiting *Functional Leader* approval.${advNote}`)
 
       sendPREmail({
+        prId,
         type: 'submitted',
         recipientEmail: user.email,
         prNumber,

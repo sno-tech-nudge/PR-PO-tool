@@ -29,7 +29,7 @@ export async function markReportsReimbursed(reports, { user, notify = true } = {
     })
     if (notify && r.employee_email) {
       sendReportEmail({
-        type: 'finalized', recipientEmail: r.employee_email, reportReference: r.report_reference,
+        reportId: r.id, type: 'finalized', recipientEmail: r.employee_email, reportReference: r.report_reference,
         amount: payoutAmount(r), currentStep: 4,
       })
     }

@@ -25,6 +25,21 @@ export function setGuestInviteToken(token: string | null) {
   guestInviteToken = token;
 }
 
+// The button in an email. The ported code says which record and what to do with it ({ target: { kind, id, view }, linkLabel });
+// Nucleus's own address for that is built here, from the address this page is open on, and sent as `linkUrl`. The Expenses
+// page reads it back in DeepLink.tsx. Returns null when there is nothing safe to link to.
+function emailLinkUrl(target: unknown): string | null {
+  const t = target as { kind?: string; id?: string | null; view?: string } | null;
+  if (!t || typeof t !== "object") return null;
+  if (!["report", "pr", "po", "vendor", "advance"].includes(String(t.kind)) || !["view", "edit", "approve"].includes(String(t.view))) return null;
+  const query = new URLSearchParams({ type: String(t.kind), view: String(t.view) });
+  if (t.kind !== "advance") {
+    if (!t.id || !/^[A-Za-z0-9_-]{1,64}$/.test(String(t.id))) return null;
+    query.set("id", String(t.id));
+  }
+  return `${window.location.origin}/expenses?${query.toString()}`;
+}
+
 export async function apiFetch(route: string, init: ApiInit = {}) {
   const functionName = FUNCTION_FOR_ROUTE[route];
   if (!functionName) throw new Error(`No Nucleus function is mapped to ${route}`);
@@ -33,6 +48,11 @@ export async function apiFetch(route: string, init: ApiInit = {}) {
     body = init.body ? JSON.parse(init.body) : {};
   } catch {
     body = {};
+  }
+  if (route === "/api/send-email") {
+    const { target, ...rest } = body;
+    const linkUrl = emailLinkUrl(target);
+    body = linkUrl ? { ...rest, linkUrl } : rest;
   }
   const guest = guestInviteToken && route === "/api/ai/proxy";
   const { data, error } = guest

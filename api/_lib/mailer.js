@@ -12,6 +12,14 @@ export function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
+// The button at the foot of an email that opens the record. `link` comes from buildEmailLink() in api/send-email.js,
+// which only ever builds addresses on the tool's own site.
+export function renderLinkButton(link) {
+  if (!link) return ''
+  return `<div style="margin-top:20px;"><a href="${escapeHtml(link.url)}" style="display:inline-block;background:${BRAND_COLOR};color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:10px 18px;border-radius:4px;">${escapeHtml(link.label)}</a></div>` +
+    `<div style="margin-top:10px;font-size:11px;color:#9CA3AF;word-break:break-all;">If the button does not work, paste this into your browser: ${escapeHtml(link.url)}</div>`
+}
+
 export function renderBrandHeader() {
   return `<tr><td style="background:${BRAND_COLOR};padding:18px 24px;">
     <div style="font-size:14px;font-weight:700;color:#FFFFFF;">The Nudge Institute — Expense Tracker</div>

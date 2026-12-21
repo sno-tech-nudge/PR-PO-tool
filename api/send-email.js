@@ -6,7 +6,25 @@
 // Groq/Gemini security fix added its own new function. Each entity's
 // request/response contract (fields, validation, status codes) is
 // unchanged — only the URL and the added `entity` field differ from before.
-import { escapeHtml, renderBrandHeader, renderStatusBadge, renderTimelineStrip, wrapEmailShell, sendViaResend } from './_lib/mailer.js'
+import { escapeHtml, renderBrandHeader, renderStatusBadge, renderTimelineStrip, renderLinkButton, wrapEmailShell, sendViaResend } from './_lib/mailer.js'
+
+// --- the button in each email ---------------------------------------------------
+
+const APP_BASE_URL = (process.env.APP_BASE_URL || 'https://pr-po-tool.vercel.app').replace(/\/+$/, '')
+const LINK_KINDS = ['report', 'pr', 'po', 'vendor', 'advance']
+const LINK_VIEWS = ['view', 'edit', 'approve']
+
+// The sender says which record and what to do with it ({ target: { kind, id, view }, linkLabel }); the address is built
+// here, on the tool's own site, from values that are checked first. This route has no sign-in, so it must never be
+// able to put a link of the caller's choosing into an email sent as the tool. Returns null when there is nothing safe to link.
+export function buildEmailLink(target, linkLabel) {
+  if (!target || !LINK_KINDS.includes(target.kind) || !LINK_VIEWS.includes(target.view)) return null
+  const label = String(linkLabel || '').trim().slice(0, 40)
+  if (!label) return null
+  const id = target.kind === 'advance' ? '' : String(target.id || '')
+  if (target.kind !== 'advance' && !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return null
+  return { url: `${APP_BASE_URL}/?type=${target.kind}${id ? `&id=${id}` : ''}&view=${target.view}`, label }
+}
 
 function fmtAmt(n) {
   return `₹${Number(n || 0).toLocaleString('en-IN')}`
@@ -23,7 +41,7 @@ const VENDOR_STATUS_BADGE = {
 // Exported so api/intake/vendor.js can send the identical "submitted"
 // confirmation for a vendor that came in via Nucleus, instead of duplicating
 // this copy.
-export function buildVendorEmail({ type, vendorOrgName, vendorId, actorName, reason, comment, panNumber, submitterEmail }) {
+export function buildVendorEmail({ type, vendorOrgName, vendorId, actorName, reason, comment, panNumber, submitterEmail, link }) {
   const isApproved = type === 'approved'
   const isBlockedKyc = type === 'aadhaar_pan_not_linked'
   const isReviewNeeded = type === 'review_needed'
@@ -72,15 +90,15 @@ export function buildVendorEmail({ type, vendorOrgName, vendorId, actorName, rea
   const html = wrapEmailShell({
     headerHtml: renderBrandHeader(),
     statusHtml: badge ? renderStatusBadge(badge) : '',
-    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}${noteBlock}`,
+    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}${noteBlock}${renderLinkButton(link)}`,
   })
-  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}${noteValue ? `\n\n${noteLabel}: ${noteValue}` : ''}`
+  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}${noteValue ? `\n\n${noteLabel}: ${noteValue}` : ''}${link ? `\n\n${link.label}: ${link.url}` : ''}`
 
   return { subject, html, text }
 }
 
 async function handleVendor(req, res, apiKey) {
-  const { type, vendorOrgName, vendorId, recipientEmail, actorName, reason, comment, panNumber, submitterEmail } = req.body || {}
+  const { type, vendorOrgName, vendorId, recipientEmail, actorName, reason, comment, panNumber, submitterEmail, target, linkLabel } = req.body || {}
   if (!['submitted', 'approved', 'rejected', 'aadhaar_pan_not_linked', 'review_needed'].includes(type)) {
     res.status(400).json({ error: 'type must be "submitted", "approved", "rejected", "review_needed" or "aadhaar_pan_not_linked"' })
     return
@@ -90,7 +108,7 @@ async function handleVendor(req, res, apiKey) {
     res.status(400).json({ error: 'recipientEmail and vendorOrgName are required (vendorId too, unless type is aadhaar_pan_not_linked)' })
     return
   }
-  const { subject, html, text } = buildVendorEmail({ type, vendorOrgName, vendorId, actorName, reason, comment, panNumber, submitterEmail })
+  const { subject, html, text } = buildVendorEmail({ type, vendorOrgName, vendorId, actorName, reason, comment, panNumber, submitterEmail, link: buildEmailLink(target, linkLabel) })
   const fromAddress = process.env.RESEND_FROM_EMAIL || 'The Nudge Institute <onboarding@resend.dev>'
   const result = await sendViaResend({ apiKey, from: fromAddress, to: recipients, subject, html, text })
   res.status(200).json(result)
@@ -103,7 +121,7 @@ const PR_TYPES = ['submitted', 'advanced', 'action_needed', 'rejected', 'finaliz
 // Exported so api/intake/pr.js can send the identical "submitted"
 // confirmation for a PR that came in via Nucleus, instead of duplicating
 // this copy.
-export function buildPrEmail({ type, prNumber, amount, actorName, reason, nextLevelLabel, poNumber, timelineSteps }) {
+export function buildPrEmail({ type, prNumber, amount, actorName, reason, nextLevelLabel, poNumber, timelineSteps, link }) {
   let subject, headline, headlineColor, bodyLine
 
   switch (type) {
@@ -143,14 +161,14 @@ export function buildPrEmail({ type, prNumber, amount, actorName, reason, nextLe
   const html = wrapEmailShell({
     headerHtml: renderBrandHeader(),
     statusHtml,
-    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}`,
+    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}${renderLinkButton(link)}`,
   })
-  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}`
+  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}${link ? `\n\n${link.label}: ${link.url}` : ''}`
   return { subject, html, text }
 }
 
 async function handlePr(req, res, apiKey) {
-  const { type, recipientEmail, prNumber, amount, actorName, reason, nextLevelLabel, poNumber, timelineSteps } = req.body || {}
+  const { type, recipientEmail, prNumber, amount, actorName, reason, nextLevelLabel, poNumber, timelineSteps, target, linkLabel } = req.body || {}
   if (!PR_TYPES.includes(type)) {
     res.status(400).json({ error: `type must be one of ${PR_TYPES.join(', ')}` })
     return
@@ -160,7 +178,7 @@ async function handlePr(req, res, apiKey) {
     res.status(400).json({ error: 'recipientEmail and prNumber are required' })
     return
   }
-  const { subject, html, text } = buildPrEmail({ type, prNumber, amount, actorName, reason, nextLevelLabel, poNumber, timelineSteps })
+  const { subject, html, text } = buildPrEmail({ type, prNumber, amount, actorName, reason, nextLevelLabel, poNumber, timelineSteps, link: buildEmailLink(target, linkLabel) })
   const fromAddress = process.env.RESEND_FROM_EMAIL || 'The Nudge Institute <onboarding@resend.dev>'
   const result = await sendViaResend({ apiKey, from: fromAddress, to: recipients, subject, html, text })
   res.status(200).json(result)
@@ -183,7 +201,7 @@ function buildReportTimelineSteps(currentStep) {
   }))
 }
 
-function buildReportEmail({ type, reportReference, amount, actorName, reason, nextLevelLabel, currentStep }) {
+function buildReportEmail({ type, reportReference, amount, actorName, reason, nextLevelLabel, currentStep, link }) {
   let subject, headline, headlineColor, bodyLine
 
   switch (type) {
@@ -224,14 +242,14 @@ function buildReportEmail({ type, reportReference, amount, actorName, reason, ne
   const html = wrapEmailShell({
     headerHtml: renderBrandHeader(),
     statusHtml,
-    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}`,
+    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}${renderLinkButton(link)}`,
   })
-  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}`
+  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}${link ? `\n\n${link.label}: ${link.url}` : ''}`
   return { subject, html, text }
 }
 
 async function handleReport(req, res, apiKey) {
-  const { type, recipientEmail, reportReference, amount, actorName, reason, nextLevelLabel, currentStep } = req.body || {}
+  const { type, recipientEmail, reportReference, amount, actorName, reason, nextLevelLabel, currentStep, target, linkLabel } = req.body || {}
   if (!REPORT_TYPES.includes(type)) {
     res.status(400).json({ error: `type must be one of ${REPORT_TYPES.join(', ')}` })
     return
@@ -241,7 +259,7 @@ async function handleReport(req, res, apiKey) {
     res.status(400).json({ error: 'recipientEmail and reportReference are required' })
     return
   }
-  const { subject, html, text } = buildReportEmail({ type, reportReference, amount, actorName, reason, nextLevelLabel, currentStep })
+  const { subject, html, text } = buildReportEmail({ type, reportReference, amount, actorName, reason, nextLevelLabel, currentStep, link: buildEmailLink(target, linkLabel) })
   const fromAddress = process.env.RESEND_FROM_EMAIL || 'The Nudge Institute <onboarding@resend.dev>'
   const result = await sendViaResend({ apiKey, from: fromAddress, to: recipients, subject, html, text })
   res.status(200).json(result)
@@ -251,7 +269,7 @@ async function handleReport(req, res, apiKey) {
 
 const ADVANCE_TYPES = ['submitted', 'approved', 'rejected', 'auto_rejected', 'recorded']
 
-function buildAdvanceEmail({ type, amount, description, actorName, reason }) {
+function buildAdvanceEmail({ type, amount, description, actorName, reason, link }) {
   let subject, headline, headlineColor, bodyLine
 
   switch (type) {
@@ -290,14 +308,14 @@ function buildAdvanceEmail({ type, amount, description, actorName, reason }) {
   const html = wrapEmailShell({
     headerHtml: renderBrandHeader(),
     statusHtml: '',
-    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}`,
+    bodyHtml: `<div style="font-size:16px;font-weight:700;color:${headlineColor};margin-bottom:10px;">${headline}</div>${bodyLine}${renderLinkButton(link)}`,
   })
-  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}`
+  const text = `${headline}\n\n${bodyLine.replace(/<[^>]+>/g, '')}${link ? `\n\n${link.label}: ${link.url}` : ''}`
   return { subject, html, text }
 }
 
 async function handleAdvance(req, res, apiKey) {
-  const { type, recipientEmail, amount, description, actorName, reason } = req.body || {}
+  const { type, recipientEmail, amount, description, actorName, reason, target, linkLabel } = req.body || {}
   if (!ADVANCE_TYPES.includes(type)) {
     res.status(400).json({ error: `type must be one of ${ADVANCE_TYPES.join(', ')}` })
     return
@@ -307,7 +325,7 @@ async function handleAdvance(req, res, apiKey) {
     res.status(400).json({ error: 'recipientEmail is required' })
     return
   }
-  const { subject, html, text } = buildAdvanceEmail({ type, amount, description, actorName, reason })
+  const { subject, html, text } = buildAdvanceEmail({ type, amount, description, actorName, reason, link: buildEmailLink(target, linkLabel) })
   const fromAddress = process.env.RESEND_FROM_EMAIL || 'The Nudge Institute <onboarding@resend.dev>'
   const result = await sendViaResend({ apiKey, from: fromAddress, to: recipients, subject, html, text })
   res.status(200).json(result)

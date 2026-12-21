@@ -1545,13 +1545,13 @@ export default function VendorForm({ user, existingVendor = null, onSaved, onBac
       if (isGuestSubmission) {
         notifyVendorNeedsReview({ vendor: result.data, inviter: user })
         sendVendorEmail({
-          type: 'review_needed', vendorOrgName: result.data.org_name, vendorId: result.data.id,
+          type: 'review_needed', vendorOrgName: result.data.org_name, vendorId: result.data.id, vendorUuid: result.data.id,
           recipientEmail: result.data.submitted_by,
         })
       } else {
         notifyVendorSubmitted({ vendor: result.data, submitter: user, viaInviteLink: false, resubmitted: isEdit })
         sendVendorEmail({
-          type: 'submitted', vendorOrgName: result.data.org_name, vendorId: result.data.vendor_id,
+          type: 'submitted', vendorOrgName: result.data.org_name, vendorId: result.data.vendor_id, vendorUuid: result.data.id,
           recipientEmail: result.data.submitted_by,
         })
       }
