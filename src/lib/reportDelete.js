@@ -4,7 +4,7 @@ import { logActivity } from './activityLog'
 const lower = s => String(s || '').toLowerCase()
 
 // Deletes a draft report that was never submitted. Only the draft itself goes:
-// its expenses are kept, back in My Expenses with their receipts, so nothing
+// its expenses are kept, back in the saved list with their receipts, so nothing
 // anyone captured is lost. Checked against the database right now, not the screen:
 // it must still be a draft and belong to the person asking.
 // Returns { ok: true, kept } or { ok: false, reason }.
@@ -31,7 +31,7 @@ export async function deleteDraftReport(report, user) {
   logActivity({
     entityType: 'report', entityId: fresh.id, entityRef: fresh.report_reference, action: 'draft_deleted',
     fromValue: 'draft', actor: user,
-    note: count ? `${count} expense${count === 1 ? '' : 's'} kept in My Expenses` : null,
+    note: count ? `${count} expense${count === 1 ? '' : 's'} kept as saved expenses` : null,
   })
   return { ok: true, kept: count || 0 }
 }

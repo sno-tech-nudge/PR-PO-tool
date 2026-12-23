@@ -78,7 +78,7 @@ const NAV_ICON_PATHS = {
   advances: ['M7 3.5h10', 'M7 20.5h10', 'M8 3.5c0 3 1.5 4.5 4 8.5-2.5 4-4 5.5-4 8.5', 'M16 3.5c0 3-1.5 4.5-4 8.5 2.5 4 4 5.5 4 8.5'],
   'pr-list': ['M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 7 4.5z', 'M9.5 3h5v3h-5z', 'M9 11.5h6', 'M9 15.5h4'],
   'po-list': ['M20.5 7.8 12 3 3.5 7.8v8.4L12 21l8.5-4.8z', 'm3.5 7.8 8.5 4.8 8.5-4.8', 'M12 12.6V21'],
-  // Expenses is one sidebar tab holding New Expense, My Expenses and History
+  // Expenses is one sidebar tab holding New Expense, Report Expense and History
   expenses: ['M6 3.5h12v17l-2.5-1.7-1.75 1.7-1.75-1.7-1.75 1.7-1.75-1.7L6 20.5z', 'M9.5 8.5h5', 'M9.5 12h5'],
   // PR PO is one sidebar tab holding both: the request sheet and the order box
   'pr-po': ['M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v13.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 7 4.5z', 'M9.5 3h5v3h-5z', 'M9 11.5h6', 'M9 15.5h4'],
@@ -115,7 +115,7 @@ function SidebarToggleIcon({ collapsed }) {
 
 // Sub-screens map to their parent nav key for sidebar highlight
 const SCREEN_PARENT = {
-  // New Expense, My Expenses and History share the one Expenses sidebar tab
+  // New Expense, Report Expense and History share the one Expenses sidebar tab
   capture: 'expenses',
   details: 'expenses',
   policy: 'expenses',
@@ -227,7 +227,7 @@ export default function App() {
   const [layer4ReportDetails, setLayer4ReportDetails] = useState(null)
   const [newReportMeta, setNewReportMeta] = useState(null)
   const [showNewReportModal, setShowNewReportModal] = useState(false)
-  // Ids selected from the standalone "My Expenses" browser before a report
+  // Ids selected from the standalone "Report Expense" page before a report
   // exists yet — tagged onto the draft the moment NewReportModal creates it,
   // so they land pre-selected in ExpenseSelector via its own existing
   // report_id-match effect, same as dropping a receipt onto a report page.
@@ -541,7 +541,7 @@ export default function App() {
 
   const navItems = [
     { key: 'list',    label: 'Home',              icon: '⊞' },
-    // New Expense, My Expenses and History share one tab, with a switch at the top
+    // New Expense, Report Expense and History share one tab, with a switch at the top
     // of the page (see expensesTabs below). Finance doesn't file its own expense
     // reports, so it has no Expenses tab; employees get New Expense and My
     // Expenses but no History (see hasHistoryView).
@@ -565,7 +565,7 @@ export default function App() {
 
   function handleNavClick(key) {
     if (key === 'expenses') {
-      // Opens on New Expense; clicking it again while on My Expenses or History stays there.
+      // Opens on New Expense; clicking it again while on Report Expense or History stays there.
       if (appScreen === 'my-expenses' || appScreen === 'history') return closeSidebarIfMobile()
       handleAddAnother(); return closeSidebarIfMobile()
     }
@@ -590,7 +590,7 @@ export default function App() {
   // The views inside the Expenses tab. Each page below it is exactly as it was.
   const expensesTabs = (
     <ViewTabs
-      items={[['capture', 'New Expense'], ['my-expenses', 'My Expenses'], ...(hasHistoryView ? [['history', 'History']] : [])]}
+      items={[['capture', 'New Expense'], ['my-expenses', 'Report Expense'], ...(hasHistoryView ? [['history', 'History']] : [])]}
       value={appScreen}
       onChange={(k) => { if (k === 'capture') handleAddAnother(); else setAppScreen(k) }}
     />
