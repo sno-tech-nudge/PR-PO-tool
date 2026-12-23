@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../lib/supabase'
-import { canAccessApprovals, canAccessFinance, isObserver } from '../../lib/auth'
+import { canAccessApprovals, canAccessFinance } from '../../lib/auth'
 import { STATUS_STEP } from '../../lib/approvalEngine'
 import { preloadApproverRoster } from '../../lib/approverNames'
 import { buildTrackerItems, TRACKER_TYPE_LABEL } from '../../lib/submissionTracker'
@@ -159,7 +159,7 @@ export default function HomeScreenAddons({
     // so every "my own records" query below picks up both identities.
     const emails = user?.ownEmails || []
     const role = user?.role
-    const canApprove = canAccessApprovals(role) && !isObserver(role)
+    const canApprove = canAccessApprovals(role)
     const canFinance = canAccessFinance(role)
     const isEmployee = role === 'employee'
     const showApproverQueue = APPROVER_QUEUE_ROLES.includes(role)

@@ -92,8 +92,8 @@ export default function POList({ user, onViewPO }) {
           .range(from, to)
       )
     } else if (!isFinance) {
-      // Everyone else who isn't Finance/Admin (fl, pr_approver, coo,
-      // observer) doesn't approve POs themselves — only Finance does (see
+      // Everyone else who isn't Finance/Admin (fl, coo)
+      // doesn't approve POs themselves — only Finance does (see
       // PODetail.jsx's isPOApprover) — so they only need visibility into
       // what's still awaiting a decision (not the org's entire PO history;
       // the moment Finance acts, status leaves 'pending_approval' and the

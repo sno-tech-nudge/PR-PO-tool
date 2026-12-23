@@ -59,6 +59,11 @@ async function remindDrafts(origin) {
 }
 
 async function emailsByRole(roles) {
+  // 'pr_approver' is the name of the second PR level, held by Finance Team members with "Can approve PRs" on.
+  if (roles.includes('pr_approver')) {
+    const { data } = await supabase.from('team_members').select('email').eq('role', 'finance').eq('can_approve_prs', true)
+    return (data || []).map(m => m.email)
+  }
   const { data } = await supabase.from('team_members').select('email').in('role', roles)
   return (data || []).map(m => m.email)
 }
@@ -66,17 +71,18 @@ async function emailsByRole(roles) {
 async function levelRecipients(level) {
   const pinned = level.required_approver_email
   const base = pinned ? [pinned] : await emailsByRole([level.required_role])
-  const superFl = level.required_role === 'fl' ? await emailsByRole(['super_fl']) : []
   const today = new Date().toISOString().slice(0, 10)
   const { data: dels } = await supabase
     .from('approval_delegations')
     .select('delegate_email, delegator_email, delegator_role')
     .is('revoked_at', null).lte('start_date', today).gte('end_date', today)
   const delegates = (dels || [])
-    .filter(d => pinned ? d.delegator_email.toLowerCase() === pinned.toLowerCase() : d.delegator_role === level.required_role)
+    .filter(d => pinned ? d.delegator_email.toLowerCase() === pinned.toLowerCase()
+      : d.delegator_role === level.required_role
+        || (level.required_role === 'pr_approver' && d.delegator_role === 'finance' && base.some(e => String(e).toLowerCase() === d.delegator_email.toLowerCase())))
     .map(d => d.delegate_email)
   const seen = new Set()
-  return [...base, ...superFl, ...delegates].filter(e => {
+  return [...base, ...delegates].filter(e => {
     const k = String(e || '').toLowerCase()
     if (!k || seen.has(k)) return false
     seen.add(k)
@@ -95,8 +101,8 @@ async function remindPending(origin) {
     const pendingLevel = (pr.pr_approvals || []).find(a => a.status === 'pending')
     if (!pendingLevel?.required_role) continue
     // Same audience as the original notification: the one pinned approver if
-    // the level has one (otherwise everyone holding the role), Super FL for
-    // the Functional Leader level, and anyone covering via a delegation.
+    // the level has one (otherwise everyone holding the role), and anyone
+    // covering via a delegation.
     const recipients = await levelRecipients(pendingLevel)
     for (const email of recipients) {
       await supabase.from('expense_notifications').insert({

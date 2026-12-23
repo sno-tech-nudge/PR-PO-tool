@@ -5,8 +5,8 @@ import { logActivity } from '../../lib/activityLog'
 import { systemActor } from '../../lib/systemLog'
 
 // Roles that can actually sit in an approval chain — employees raise
-// requests, observers only look, neither can be a required approver.
-const APPROVER_ROLES = ROLES.filter(r => r !== 'employee' && r !== 'observer')
+// requests and cannot be a required approver.
+const APPROVER_ROLES = ROLES.filter(r => r !== 'employee')
 
 function emptyForm() {
   return {

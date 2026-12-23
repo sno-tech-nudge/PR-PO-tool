@@ -1,4 +1,4 @@
-import { getRoleLabel, canAccessFinance, canAccessApprovals, canApproveVendor, canCreatePR, canOverrideApprovals, canApprovePO, isObserver } from '../../lib/auth'
+import { getRoleLabel, canAccessFinance, canAccessApprovals, canApproveVendor, canCreatePR, canOverrideApprovals, canApprovePO, canApprovePR } from '../../lib/auth'
 import { DELEGATABLE_ROLES } from '../../lib/delegation'
 import Delegations from './Delegations'
 
@@ -37,12 +37,13 @@ function SectionLabel({ children }) {
 export default function MyProfile({ user, members = [] }) {
   const byRole = role => members.filter(m => m.role === role).map(m => m.name).filter(Boolean)
   const flNames = byRole('fl')
-  const prApproverNames = byRole('pr_approver')
+  const prApproverNames = members.filter(m => m.role === 'finance' && m.can_approve_prs).map(m => m.name).filter(Boolean)
   const financeNames = byRole('finance')
 
   const permissions = [
     { label: 'Raise Purchase Requests', on: canCreatePR(user.role) },
-    { label: 'Approve at an assigned level (Functional Leader / PR Approver)', on: canAccessApprovals(user.role) && !isObserver(user.role) },
+    { label: 'Approve at an assigned level (Functional Leader / Finance Team)', on: canAccessApprovals(user.role) },
+    { label: 'Approve Purchase Requests (PR Approver)', on: canApprovePR(user) },
     { label: 'Approve or reject anything, at any level (not your own requests)', on: canOverrideApprovals(user.role) },
     { label: 'Approve vendor onboarding', on: canApproveVendor(user) },
     { label: 'Access the Finance dashboard', on: canAccessFinance(user.role) },

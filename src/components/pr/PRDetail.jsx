@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { LocationTag, AllocationPath } from '../shared/LocationTag'
 import { supabase } from '../../lib/supabase'
 import { createPendingPO, approvePRLevel, rejectPRLevel } from '../../lib/prApprovalActions'
-import { canAccessApprovals, canAccessFinance, canOverrideApprovals, isOwnEmail } from '../../lib/auth'
+import { canAccessApprovals, canAccessFinance, canOverrideApprovals, holdsLevelRole, isOwnEmail } from '../../lib/auth'
 import { getDisplayName } from '../../lib/directory'
 import { getActiveDelegationsForDelegate, delegationCovers } from '../../lib/delegation'
 import AmountInput from '../shared/AmountInput'
@@ -73,15 +73,11 @@ export default function PRDetail({ prId, user, onBack, onEdit, showToast, onView
   useEffect(() => {
     if (!pr) return
     const pending = approvals.find(a => a.status === 'pending')
-    // Super FL bypasses per-function FL routing entirely — can act on the
-    // FL level of any PR regardless of which specific FL it resolved to.
     const matches = canOverrideApprovals(user.role)
       ? !isOwnEmail(user, pr.requested_by) // Finance Admin: any level, never their own request
-      : pending?.required_role === 'fl' && user.role === 'super_fl'
-      ? true
       : pending?.required_approver_email
         ? isOwnEmail(user, pending.required_approver_email)
-        : pending?.required_role ? user.role === pending.required_role : canAccessApprovals(user.role)
+        : pending?.required_role ? holdsLevelRole(user, pending.required_role) : canAccessApprovals(user.role)
     const coveredByDelegation = !!pending && !!delegationCovers(delegations, { requiredRole: pending.required_role, requiredApproverEmail: pending.required_approver_email })
     // Not eligible to act right now — skip presence entirely. No need to
     // reset reviewingBy here since the badge only ever renders inside the
@@ -207,17 +203,14 @@ export default function PRDetail({ prId, user, onBack, onEdit, showToast, onView
   // further still, to the ONE specific Functional Leader resolved for the
   // requester's Function at submission time (see functionRouting.js) — when
   // present it takes precedence over the role check, same "no exceptions,
-  // not even admin" rule as above. The one deliberate exception: `super_fl`
-  // is a standing override role that can act on the FL level of ANY PR
-  // regardless of which specific FL it resolved to (currently just Anurag).
+  // not even admin" rule as above. The PR Approver level is held by Finance
+  // Team members with "Can approve PRs" ticked (see holdsLevelRole).
   const roleMatches = canOverrideApprovals(user.role)
     ? !isOwnEmail(user, pr.requested_by) // Finance Admin: any level, never their own request
-    : currentPending?.required_role === 'fl' && user.role === 'super_fl'
-    ? true
     : currentPending?.required_approver_email
       ? isOwnEmail(user, currentPending.required_approver_email)
       : currentPending?.required_role
-        ? user.role === currentPending.required_role
+        ? holdsLevelRole(user, currentPending.required_role)
         : canAccessApprovals(user.role)
   // Covering for someone who's out of office — only counts when the viewer
   // wouldn't otherwise have access, so a person who is themselves the

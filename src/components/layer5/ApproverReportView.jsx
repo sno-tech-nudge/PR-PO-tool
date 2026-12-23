@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { processApproval, createNotification } from '../../lib/approvalEngine'
-import { canAccessApprovals, canAccessFinance, canOverrideApprovals, isOwnEmail } from '../../lib/auth'
+import { canAccessApprovals, canAccessFinance, canOverrideApprovals, holdsLevelRole, isOwnEmail } from '../../lib/auth'
 import { getActiveDelegationsForDelegate, delegationCovers } from '../../lib/delegation'
 import { generateManagerSummary } from '../../lib/claude'
 import { runAllChecks } from '../../lib/policyEngine'
@@ -215,7 +215,7 @@ export default function ApproverReportView({ reportId, user, onBack, showToast }
   const ownRoleMatches = canOverrideApprovals(user.role)
     ? !isOwnEmail(user, report.employee_email)
     : pendingApproval?.required_role
-    ? user.role === pendingApproval.required_role
+    ? holdsLevelRole(user, pendingApproval.required_role)
     : canAccessApprovals(user.role)
   // Covering for someone out of office — only when the viewer wouldn't
   // already have access, so a real approver is never logged "on behalf of".
