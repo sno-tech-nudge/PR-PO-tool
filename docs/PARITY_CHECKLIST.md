@@ -3,7 +3,7 @@
 How to prove a rebuilt or migrated tool behaves like the original. Work top to bottom; tick each line only when you have seen the result, not when you believe the code does it.
 There are no automated tests in the original, so this list **is** the test plan. Rule values are in `BUSINESS_RULES.md`; who may do what is in `ROLES_AND_PERMISSIONS.md`.
 
-Use a copy of the data, never the live system. Use real-looking test people for each role (admin, finance admin, finance with both switches, finance with neither, FL, super FL, PR approver, employee, observer).
+Use a copy of the data, never the live system. Use real-looking test people for each role (admin, finance admin, finance with both switches, finance with neither, finance with PR approval, FL, employee).
 
 ## A. Data
 
@@ -49,7 +49,7 @@ Regenerate the file from the original with `npm run migration:vectors`; it is al
 ### Approvers
 - [ ] A level is actionable only by its role; admin cannot act on an FL level; Finance Admin can, except on their own report.
 - [ ] A delegate with an active delegation can act and the trail says "on behalf of"; after the end date or revoke, cannot.
-- [ ] PR level 1 is actionable only by the resolved FL for the requester's function; `super_fl` can act on any; a function with no resolvable FL falls back to any `fl`.
+- [ ] PR level 1 is actionable only by the resolved FL for the requester's function; a function with no resolvable FL falls back to any `fl`.
 - [ ] After PR level 2 the PR is `approved` and a PO exists in `pending_approval`.
 - [ ] A Finance member **without** the PO switch cannot approve a PO; with the switch can; Finance Admin can (not their own request); admin cannot.
 - [ ] A Finance member without the vendor switch cannot approve a vendor.
@@ -73,7 +73,8 @@ Regenerate the file from the original with `npm run migration:vectors`; it is al
 
 ### Admin and control
 - [ ] Only admin sees Logs (Activity and System); Finance Admin does not.
-- [ ] Finance Admin sees only finance, PR approver, FL and super FL people in Team & Roles, read-only.
+- [ ] Finance Admin sees only finance and FL people in Team & Roles, read-only.
+- [ ] PR level 2 is actionable only by Finance Team members with Can approve PRs ticked (and Finance Admin, never on their own request); an unticked Finance member sees the request but cannot act.
 - [ ] Add, edit, remove a person; role change resets the two switches when leaving `finance`; each is in the System Log.
 - [ ] Maintenance mode: scheduled and immediate; everyone but admin sees the page.
 - [ ] Categories: typing the same new text under "Other" five times (expenses and submitted PR items) creates a category and notifies; vague words and 40+ character text never do.

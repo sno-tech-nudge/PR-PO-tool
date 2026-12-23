@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import wordmarkLogo from './assets/logos/thenudge-wordmark-cream.png'
 import { supabase } from './lib/supabase'
-import { getSession, canAccessApprovals, canAccessFinance, canCreatePR, isObserver, signOut } from './lib/auth'
+import { getSession, canAccessApprovals, canAccessFinance, canCreatePR, signOut } from './lib/auth'
 import { preloadDirectory } from './lib/directory'
 import { preloadApproverRoster } from './lib/approverNames'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -530,10 +530,10 @@ export default function App() {
 
   const role = user.role
   // Roles that approve PRs at some step but never raise their own (fl,
-  // pr_approver, finance) get the approver-facing pending/reviewed view
+  // finance) get the approver-facing pending/reviewed view
   // under "Purchase Requests" instead of an always-empty "My Requests"
   // list. Admin can both create and approve, so it keeps "My Requests".
-  const isPRApproverOnly = canAccessApprovals(role) && !isObserver(role) && !canCreatePR(role)
+  const isPRApproverOnly = canAccessApprovals(role) && !canCreatePR(role)
 
   // Finance and employees have no History view of their own (see the note below).
   const hasApprovalsView = canAccessApprovals(role)

@@ -38,12 +38,11 @@ Nucleus's `NAV` already has an Expenses item and a Finance item; the new module 
    | Tool role | In Nucleus |
    |---|---|
    | employee | any `employees` row |
-   | fl, super_fl | `is_functional_lead`, plus a per-function mapping (`functionRouting`) or a `functional_lead_of` field |
-   | pr_approver | a new flag or role table (not in Nucleus today) |
-   | finance | `has_finance_access` / `expense_is_finance`, with the two switches (`can_approve_vendors`, `can_approve_pos`) stored per employee |
+   | fl | `is_functional_lead`, plus a per-function mapping (`functionRouting`) or a `functional_lead_of` field |
+   | (PR approval) | no longer a role: a per-person switch on Finance Team members, `can_approve_prs`, next to the other two (retired `pr_approver`, `super_fl` and `observer` roles; see `supabase_migration_can_approve_prs.sql`) |
+   | finance | `has_finance_access` / `expense_is_finance`, with the three switches (`can_approve_vendors`, `can_approve_pos`, `can_approve_prs`) stored per employee |
    | finance_admin | `is_finance_admin` |
    | admin | `erp_role` `admin` or `super_admin` (logs and people editing: super admin only) |
-   | observer | a new flag |
 
    Reporting Manager level: Nucleus has `employees.manager_id`, so the first approval level can be the person's **real manager** instead of "any approver-type role". That is an improvement, and a deliberate behaviour change; decide it explicitly.
 4. **Existing Nucleus Finance module.** Keep it separate, or merge its dashboards with this tool's Finance views?

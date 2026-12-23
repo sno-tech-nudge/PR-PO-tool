@@ -11,8 +11,6 @@ function todayStr() {
 //  - the ONE resolved approver when the level is pinned to an email (PR
 //    Functional Leader for the requester's Function), otherwise everyone
 //    holding the level's role;
-//  - Super FL as well for the Functional Leader level, since a Super FL can
-//    act on the FL level of any PR (PRDetail.jsx) but isn't a plain 'fl';
 //  - anyone currently covering for the approver via an out-of-office
 //    delegation (src/lib/delegation.js).
 // De-duplicated case-insensitively. Never throws — an empty list just means
@@ -22,7 +20,6 @@ export async function getApprovalLevelRecipients({ requiredRole, requiredApprove
     const base = requiredApproverEmail
       ? [requiredApproverEmail]
       : requiredRole ? await getEmailsByRole(requiredRole) : []
-    const superFl = requiredRole === 'fl' ? await getEmailsByRole('super_fl') : []
 
     let delegates = []
     if (requiredApproverEmail || requiredRole) {
@@ -36,12 +33,15 @@ export async function getApprovalLevelRecipients({ requiredRole, requiredApprove
       delegates = (data || [])
         .filter(d => requiredApproverEmail
           ? d.delegator_email.toLowerCase() === requiredApproverEmail.toLowerCase()
-          : d.delegator_role === requiredRole)
+          // The PR approver level is held by Finance Team members with the switch on, so a Finance
+          // delegation covers it when the person handing off is one of them (the base list above).
+          : d.delegator_role === requiredRole
+            || (requiredRole === 'pr_approver' && d.delegator_role === 'finance' && base.some(e => String(e).toLowerCase() === d.delegator_email.toLowerCase())))
         .map(d => d.delegate_email)
     }
 
     const seen = new Set()
-    return [...base, ...superFl, ...delegates].filter(e => {
+    return [...base, ...delegates].filter(e => {
       const k = String(e || '').toLowerCase()
       if (!k || seen.has(k)) return false
       seen.add(k)

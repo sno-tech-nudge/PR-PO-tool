@@ -539,7 +539,7 @@ export default function PRForm({ user, existingPR = null, onSaved, onBack }) {
       // fl-role person exactly as before.
       const advNote = advFlags.requiresFLEmail ? ' — 100% ADVANCE: email approval required.' : ''
       const categoriesLabel = distinctCategories(cleanItems).join(', ')
-      // Approver side: the resolved FL (or every FL), plus Super FL and
+      // Approver side: the resolved FL (or every FL), plus
       // anyone covering for the FL via an out-of-office delegation.
       const flRecipients = await getApprovalLevelRecipients({ requiredRole: 'fl', requiredApproverEmail: flEmail })
       await notifyEmails(flRecipients, {

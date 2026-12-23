@@ -54,7 +54,7 @@ The decision is what the owner chose; the reason is recorded where the owner or 
 | **Temperature 0, thinking off** for OCR | Reliability: thinking consumed the output budget and returned nothing |
 | Documents and data are **private**; shared only through signed URLs | They hold bank details, PAN and Aadhaar |
 | Approval levels belong to roles; **not even admin acts out of turn** (except Finance Admin and delegates) | Segregation of duties |
-| **FL routing per function** to one named person; `super_fl` overrides | Each function has a specific Functional Leader |
+| **FL routing per function** to one named person | Each function has a specific Functional Leader |
 | Reports count against advance balances **as soon as submitted** | Prevents double use while approval is pending |
 | Hindi is a **runtime text swap**, not translated components | Added in one step without touching every screen; unreviewed |
 | The migration pack is **regenerated from the live database**, never hand-maintained | Cannot go stale; verified by replaying it into an in-memory Postgres |
@@ -108,7 +108,7 @@ The decision is what the owner chose; the reason is recorded where the owner or 
 | **ER** | Expense Report (`TNIE…` reimbursement, `TNIV…` vendor payment) |
 | **PR / PO** | Purchase Request / Purchase Order (`26/27-PR-07-0053`) |
 | **VR** | Vendor Registration number |
-| **FL / Super FL** | Functional Leader (approves for a function) / one who can act for any function |
+| **FL** | Functional Leader (approves for a function). The Super FL, Observer and PR Approver roles were retired once everything moved to Nucleus; PR approval is now a switch on Finance Team members |
 | **Reporting Manager level** | A report approval level with no fixed role; any approver-type role may act |
 | **Vouching** | Finance checking each expense line against its proof and marking it cleared, flagged or queried |
 | **Accounts / Finance team** | Same people: role `finance` |

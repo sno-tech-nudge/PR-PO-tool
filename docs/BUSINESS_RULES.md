@@ -78,8 +78,7 @@ Relocation Allowance, Medicine, Staff Welfare (`needsPoLink`). The form also sug
   legacy single fields. Location is *not* a field (see section 12).
 - Only an **approved vendor** can be chosen.
 - **Approval chain** is fixed: level 1 **Functional Leader**, level 2 **PR Approver**. Level 1 is pinned to **one named person** resolved from the requester's
-  *function* (`src/lib/functionRouting.js`, `FUNCTION_FL_EMAIL`); if a function has no resolvable person, any Functional Leader may act. `super_fl` can act on
-  the FL level of any PR. After the last level the PR is `approved` and a **PO is created** in `pending_approval`.
+  *function* (`src/lib/functionRouting.js`, `FUNCTION_FL_EMAIL`); if a function has no resolvable person, any Functional Leader may act. Level 2 is held by Finance Team members with **Can approve PRs** ticked (stored as `required_role = 'pr_approver'`). After the last level the PR is `approved` and a **PO is created** in `pending_approval`.
 - A requester cannot approve their own PR except through Finance Admin's any-level power, which excludes their own requests.
 
 ## 5. Purchase orders

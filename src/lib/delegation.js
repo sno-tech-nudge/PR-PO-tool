@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 
 // Roles that can hand off their approvals. Admin is deliberately excluded —
 // admin access is never delegable.
-export const DELEGATABLE_ROLES = ['fl', 'super_fl', 'pr_approver', 'coo', 'finance']
+export const DELEGATABLE_ROLES = ['fl', 'coo', 'finance']
 
 function todayStr() {
   const d = new Date()
@@ -25,7 +25,16 @@ export async function getActiveDelegationsForDelegate(user) {
     .lte('start_date', today)
     .gte('end_date', today)
   if (error) { console.error('delegation lookup failed:', error.message); return [] }
-  return data || []
+  const rows = data || []
+  // A Finance Team member who also approves purchase requests hands that over too: note which delegators do,
+  // so the PR level (stored as required_role 'pr_approver') can be matched below.
+  const financeDelegators = rows.filter(d => d.delegator_role === 'finance').map(d => d.delegator_email)
+  let prApprovers = new Set()
+  if (financeDelegators.length) {
+    const { data: holders } = await supabase.from('team_members').select('email').eq('role', 'finance').eq('can_approve_prs', true).in('email', financeDelegators)
+    prApprovers = new Set((holders || []).map(h => String(h.email).toLowerCase()))
+  }
+  return rows.map(d => ({ ...d, delegator_approves_prs: prApprovers.has(String(d.delegator_email).toLowerCase()) }))
 }
 
 // Does any active delegation let this user act on an approval level?
@@ -34,6 +43,7 @@ export async function getActiveDelegationsForDelegate(user) {
 export function delegationCovers(delegations, { requiredRole, requiredApproverEmail }) {
   return (delegations || []).find(d => {
     if (requiredApproverEmail) return d.delegator_email.toLowerCase() === String(requiredApproverEmail).toLowerCase()
+    if (requiredRole === 'pr_approver') return d.delegator_role === 'pr_approver' || (d.delegator_role === 'finance' && !!d.delegator_approves_prs)
     if (requiredRole) return d.delegator_role === requiredRole
     return false
   }) || null

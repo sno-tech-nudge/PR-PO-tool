@@ -2,10 +2,10 @@
 //
 // The rules (kept in one place so every screen says the same thing):
 //   - Once someone has acted on a step, their name is shown, whatever the step is.
-//   - Finance (and the PR Approver step, which Finance people do) is shown by its label until someone acts; then the trail shows who did.
+//   - Finance (and the PR Approver step, which Finance people with "Can approve PRs" do) is shown by its label until someone acts; then the trail shows who did.
 //     Finance names are never listed ahead of time.
 //   - A step pinned to one person (the Functional Leader for the requester's function) shows that person.
-//   - A step open to a role (Functional Lead, PR Approver, COO) shows the people holding that role, as long as
+//   - A step open to a role (Functional Lead, COO) shows the people holding that role, as long as
 //     it is a short list (MAX_NAMES or fewer). A bigger pool shows only the role label, because a long list of
 //     names says nothing about who actually has it.
 //   - The ER "Reporting Manager" step is open to every approver role and the tool holds no manager data, so it
@@ -52,7 +52,7 @@ export function personName(email, members = roster) {
 }
 
 export function isFinanceStep({ requiredRole, label } = {}) {
-  // The PR Approver step is also done by Finance people, so it follows the same rule.
+  // The PR Approver step is also done by Finance people (the ones with "Can approve PRs" ticked), so it follows the same rule.
   return requiredRole === 'finance' || requiredRole === 'finance_admin' || requiredRole === 'pr_approver' || /finance/i.test(label || '')
 }
 

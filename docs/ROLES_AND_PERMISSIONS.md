@@ -9,7 +9,7 @@ Source of truth in code: `src/lib/auth.js` (helpers) and the checks in each scre
 No passwords. A person types their work email; the app looks it up in `team_members` (case-insensitive). Not found → "This email is not authorised. Contact your administrator."
 Found → the lowercased email is stored in `localStorage` (`nudge_user_email`) and re-checked against the table on every load (so removing a person logs them out).
 A person with two accounts (a `thenudge.org` one and a `thedelta.org.in` one) can have them tied through `linked_email`; every "is this mine" check uses
-`isOwnEmail`, which accepts either. The session user object carries: email, name, role, `can_approve_vendors`, `can_approve_pos`, `function`, `ownEmails`.
+`isOwnEmail`, which accepts either. The session user object carries: email, name, role, `can_approve_vendors`, `can_approve_pos`, `can_approve_prs`, `function`, `ownEmails`.
 
 ## The roles
 
@@ -17,18 +17,18 @@ A person with two accounts (a `thenudge.org` one and a `thedelta.org.in` one) ca
 |---|---|---|
 | `employee` | Employee | Raises expenses, reports, advances, PRs. Sees only their own records |
 | `fl` | Functional Leader | Approves reports above the threshold and PRs for their function. Does not raise PRs |
-| `super_fl` | Super FL | Everything an FL does, and can act on the FL level of **any** PR whichever FL it was routed to |
-| `pr_approver` | PR Approver | Second and final approver of purchase requests. Does not raise PRs |
-| `finance` | Finance Team | Reviews and vouches reports, pays, manages vendors/POs/TDS, with two individual switches (below) |
+| `finance` | Finance Team | Reviews and vouches reports, pays, manages vendors/POs/TDS, with three individual switches (below) |
 | `finance_admin` | Finance Admin | An admin's power over Finance work and Settings, but not the logs, not editing people, not maintenance mode |
 | `admin` | Admin | Full access, the only role that sees logs, edits people and runs maintenance mode |
 | `coo` | COO | **Retired.** Still a valid role value; some old approval rows and one active rule reference it |
-| `observer` | Observer | Read-only |
 
-Two per-person switches on `finance` members (set in Settings, Team & Roles; reset to false if the role changes):
+**Retired roles.** `super_fl` (became `fl`), `observer` (became `employee`) and `pr_approver` (became `finance` with `can_approve_prs` ticked) no longer exist; see `supabase_migration_can_approve_prs.sql`.
+
+Three per-person switches on `finance` members (set in Settings, Team & Roles; reset to false if the role changes):
 
 - `can_approve_vendors`: may approve or reject vendors.
 - `can_approve_pos`: may approve and issue purchase orders.
+- `can_approve_prs`: may approve or reject purchase requests at the second level ("PR Approver"). That level is still stored as `required_role = 'pr_approver'`, and `holdsLevelRole` in `auth.js` reads it as "Finance Team member with this switch on".
 
 `team_members.function` (one of the 17 functions in `functionRouting.js`) says which Functional Leader approves that person's PRs. `department` is not stored; it is derived from the email domain.
 
@@ -37,14 +37,14 @@ Two per-person switches on `finance` members (set in Settings, Team & Roles; res
 | Helper | True for |
 |---|---|
 | `canAccessFinance` | admin, finance_admin, finance |
-| `canAccessApprovals` | admin, finance_admin, finance, fl, super_fl, pr_approver, coo |
+| `canAccessApprovals` | admin, finance_admin, finance, fl, coo |
 | `isAdminLike` | admin, finance_admin |
 | `canOverrideApprovals` | finance_admin only |
 | `isOwnOverride(user, requester)` | finance_admin acting on something they raised themselves |
 | `canApproveVendor` | admin, finance_admin, or a `finance` member with `can_approve_vendors` |
 | `canApprovePO` | finance_admin, or a `finance` member with `can_approve_pos` |
+| `canApprovePR` / `holdsLevelRole(user, 'pr_approver')` | finance_admin (any level), or a `finance` member with `can_approve_prs` |
 | `canCreatePR` | admin, finance_admin, employee |
-| `isObserver` | observer |
 
 ## Navigation by role (`src/App.jsx`)
 
@@ -52,7 +52,7 @@ Two per-person switches on `finance` members (set in Settings, Team & Roles; res
 |---|---|
 | Home | everyone |
 | My Expenses | everyone except `finance` |
-| Approvals (and History) | roles with approvals access get "Approvals & History" (finance gets Approvals only); `observer` gets History only; `employee` has neither tab |
+| Approvals | roles with approvals access (finance gets Approvals only); `employee` has none |
 | Finance | admin, finance_admin, finance |
 | Advances, Purchase Requests, Purchase Orders | everyone (contents scoped, see below) |
 | Vendors / Vendor Management | everyone; "Vendor Management" label for finance-access roles |
@@ -70,13 +70,13 @@ While **maintenance mode** is active every role except `admin` sees only the mai
   can be acted on by any role with approvals access. **Not even admin acts on a level reserved for another role.** Exceptions: `finance_admin` can act at any level but never on their own report; a **delegate**
   covering an absent approver can act on that approver's role level (the trail records "on behalf of").
 - **Finance step:** shows the line-by-line vouching view. Finance (and admin-like) can vouch, flag, query, deduct, switch payment kind, override TDS, assign to a teammate, mark reimbursed, export to Tally.
-- **View:** employees only their own; Finance sees all; admin all; observer all read-only.
+- **View:** employees only their own; Finance sees all; admin all.
 
 ### Purchase requests
 
-- **Raise:** employee, admin, finance_admin only. FL, PR approver and Finance never raise PRs for themselves to approve.
-- **Level 1 (Functional Leader):** pinned to the person resolved from the requester's function (`required_approver_email`) if one exists, else any `fl`. `super_fl` can always act at this level.
-- **Level 2 (PR Approver):** role `pr_approver`.
+- **Raise:** employee, admin, finance_admin only. FL and Finance never raise PRs for themselves to approve.
+- **Level 1 (Functional Leader):** pinned to the person resolved from the requester's function (`required_approver_email`) if one exists, else any `fl`.
+- **Level 2 (PR Approver):** a `finance` member with `can_approve_prs` ticked (stored as `required_role = 'pr_approver'`).
 - **Finance Admin:** any level, never their own request. **Delegates** per the delegation rule.
 - **View:** employees only their own PRs; others per approvals access.
 - **Create a PO** from an approved PR: finance-access roles.
@@ -105,13 +105,13 @@ While **maintenance mode** is active every role except `admin` sees only the mai
 
 | Area | admin | finance_admin | others |
 |---|---|---|---|
-| Team & Roles (add, edit, remove, role change, switches) | yes | **view only**, and only `finance`, `pr_approver`, `fl`, `super_fl` people | own profile |
+| Team & Roles (add, edit, remove, role change, switches) | yes | **view only**, and only `finance` and `fl` people | own profile |
 | Approval rules, TDS rules, Categories | yes | yes | no |
 | Delegations | not delegable | not delegable | delegatable roles (below) set their own |
 | Activity Log, System Logs, audit pack | yes | **no** | no |
 | Maintenance mode | yes | no (treated as an ordinary user while it is on) | no |
 
-Delegatable roles: `fl`, `super_fl`, `pr_approver`, `coo`, `finance`. `admin` and `finance_admin` access is never delegable.
+Delegatable roles: `fl`, `coo`, `finance` (a Finance member with the PR switch on also hands over the PR level). `admin` and `finance_admin` access is never delegable.
 
 ## Delegation
 
@@ -130,9 +130,8 @@ In-app (`expense_notifications`, bell) and email go to whoever can act on the it
 - Raising a PR is for requesters only; approvers never raise their own.
 - Each approval level belongs to its role; nobody, admin included, acts out of turn (except Finance Admin and delegates as above).
 - Finance Admin never approves what they raised.
-- PO approval and vendor approval are per-person switches, not blanket Finance powers.
+- PO approval, vendor approval and PR approval are per-person switches, not blanket Finance powers.
 - Logs and adding or editing people are admin only.
-- Observers can only look.
 
 ## When you rebuild
 

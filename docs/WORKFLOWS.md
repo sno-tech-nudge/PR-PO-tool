@@ -67,7 +67,7 @@ PO:  pending_approval ─► issued ─► completed                (rejected fr
 **Submit**: `PR` number from `next_doc_number('PR', fy)`, `status = 'submitted'`, two `pr_approvals` rows (level 1 Functional Leader pinned to the requester's function's FL where known, level 2 PR Approver), an AI summary
 (`generatePRSummary`), in-app and email notice to the level-1 approvers, Slack "New PR raised".
 
-**Approve a level** (`src/lib/prApprovalActions.js`): level 1 approved → level 2 `pending`, notice to PR Approvers, Slack "now awaiting …". Level 2 approved → PR `approved`, requester told, Slack "fully approved",
+**Approve a level** (`src/lib/prApprovalActions.js`): level 1 approved → level 2 `pending`, notice to the Finance Team members who can approve PRs, Slack "now awaiting …". Level 2 approved → PR `approved`, requester told, Slack "fully approved",
 and a **PO row** is created automatically (`pending_approval`, number `PO` from the counter, amount = the PR amount or the part being ordered), notice to Finance members with the PO switch, Slack "PO created … awaiting Finance approval".
 **Reject**: reason required, PR `rejected`, requester emailed. The requester can edit and resubmit (`rejected` PRs are reminded daily).
 
