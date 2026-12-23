@@ -25,8 +25,10 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
   // Closed until someone clicks "+ Add expense" — an always-open drop box in
   // the middle of the page made people unsure whether they had to use it.
   const [showAddPanel, setShowAddPanel] = useState(false)
-  // The expense-report tour only makes sense inside a report's own workspace.
-  const tour = useFormTour('report', { enabled: !!reportMeta })
+  // The standalone "Report Expense" page looks and works like a report's own workspace;
+  // the report itself is only created (after the PO / advance questions) on Continue.
+  const reportPage = !!reportMeta || !!standalone
+  const tour = useFormTour('report', { enabled: reportPage })
   const [newLayer1Data, setNewLayer1Data] = useState(null)
   const [addingNew, setAddingNew] = useState(false)
   const [thumbnails, setThumbnails] = useState({}) // expense id -> signed image url
@@ -102,7 +104,7 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
   // and its details are filled in on the next screen.
   async function quickAddReceipt(data) {
     const { error } = await insertExpenseDetails({
-      payload: { ...buildQuickSaveExpensePayload(data), report_id: reportMeta.id },
+      payload: { ...buildQuickSaveExpensePayload(data), report_id: reportMeta?.id ?? null },
       captureId: data.capture_id,
       userEmail: user?.email,
     })
@@ -142,7 +144,7 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
   // it and fills in the rest, so it's shown but not selectable.
   // Inside a report's own workspace those rows are selectable though — the
   // details get filled in on the next screen, next to the receipts.
-  const inReport = !!reportMeta
+  const inReport = reportPage
   const incompleteIds = new Set(inReport ? [] : expenses.filter(e => e.entity == null).map(e => e.id))
 
   function getViolationMessage(expId) {
@@ -362,11 +364,12 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
           </div>
         </div>
       )}
-      {/* Report workspace header — this draft report's own page */}
-      {reportMeta && (
+      {/* Report workspace header — this draft report's own page (totals only, before the report exists) */}
+      {reportPage && (
         <div style={{ padding: '20px 20px 0' }}>
-          <RejectionBanner report={reportMeta} />
+          {reportMeta && <RejectionBanner report={reportMeta} />}
           <div style={{ border: '1px solid var(--taupe-200)', overflow: 'hidden' }}>
+            {reportMeta && <>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 16px', borderBottom: '1px solid var(--taupe-200)' }}>
               <span style={{ fontSize: '13px', fontFamily: 'monospace', color: 'var(--text)' }}>{reportMeta.report_reference}</span>
               <span style={{ fontSize: '10px', fontWeight: 600, padding: '2px 8px', borderRadius: 'var(--radius-xs)', background: 'var(--taupe-50)', color: 'var(--text-muted)', letterSpacing: '0.03em' }}>
@@ -389,7 +392,7 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
             {isDraftReport && confirmingDraft && (
               <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--taupe-200)', background: 'var(--clay-bg)' }}>
                 <div style={{ fontSize: '12px', color: 'var(--ink)', lineHeight: 1.5, marginBottom: '8px' }}>
-                  Delete draft <strong style={{ fontFamily: 'monospace' }}>{reportMeta.report_reference}</strong>? Your expenses and receipts are not deleted; they stay in My Expenses.
+                  Delete draft <strong style={{ fontFamily: 'monospace' }}>{reportMeta.report_reference}</strong>? Your expenses and receipts are not deleted; they stay saved and can go into another report.
                 </div>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <button
@@ -414,6 +417,7 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
                 <div style={{ fontSize: '13px', color: 'var(--text)' }}>{reportMeta.business_purpose}</div>
               </div>
             )}
+            </>}
             <div style={{ display: 'flex' }}>
               <div style={{ flex: 1, padding: '12px 16px', borderRight: '1px solid var(--taupe-200)' }}>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '2px' }}>Total</div>
@@ -431,19 +435,17 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
       {/* Header */}
       <div style={{ padding: '20px 20px 0' }}>
         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{reportMeta ? 'Add expenses to this report' : standalone ? 'My Expenses' : 'Create Report'}</span>
-          {reportMeta && <TourButton onClick={tour.start} />}
-          {reportMeta && <GuidedTour steps={REPORT_TOUR} open={tour.open} onClose={tour.close} tourKey="report" />}
+          <span>{reportPage ? 'Add expenses to this report' : 'Create Report'}</span>
+          {reportPage && <TourButton onClick={tour.start} />}
+          {reportPage && <GuidedTour steps={REPORT_TOUR} open={tour.open} onClose={tour.close} tourKey="report" />}
         </div>
         <div style={{ fontSize: '20px', fontWeight: 500, color: 'var(--text)', marginBottom: '8px' }}>
-          {reportMeta ? 'Pick from your saved expenses, or add a new one' : standalone ? 'Browse and select your saved expenses' : 'Select expenses to include'}
+          {reportPage ? 'Pick from your saved expenses, or add a new one' : 'Select expenses to include'}
         </div>
         <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px', lineHeight: '1.5' }}>
-          {reportMeta
+          {reportPage
             ? "Tick the expenses to include in this report. Saved a receipt without filing it? Tick it here. Have a new one? Click + Add expense and drop in the receipts. You'll fill in any missing details on the next screen."
-            : standalone
-              ? 'Everything you’ve saved but not yet included in a report. Select one or more to raise a report, or just browse.'
-              : 'Choose which expenses to include in this report. You can create multiple reports from your saved expenses.'}
+            : 'Choose which expenses to include in this report. You can create multiple reports from your saved expenses.'}
         </div>
         <div style={{ display: 'flex', gap: '16px', marginBottom: '16px' }}>
           <span onClick={selectAll} style={{ fontSize: '13px', color: 'var(--text)', textDecoration: 'underline', cursor: 'pointer' }}>
@@ -554,7 +556,7 @@ export default function ExpenseSelector({ expenses: initialExpenses, results: in
               cursor: selected.size > 0 ? 'pointer' : 'default',
             }}
           >
-            {onPreview ? 'Continue to report →' : 'Raise report →'}
+            {onPreview ? 'Continue to report →' : 'Continue →'}
           </button>
         </div>
       </div>

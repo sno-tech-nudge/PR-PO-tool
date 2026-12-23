@@ -8,6 +8,7 @@ const hi = {
   'History': 'इतिहास',
   'Expenses': 'खर्च',
   'My Expenses': 'मेरे खर्च',
+  'Report Expense': 'खर्च रिपोर्ट करें',
   'Approvals': 'अनुमोदन',
   'Finance': 'वित्त',
   'Advances': 'अग्रिम',
