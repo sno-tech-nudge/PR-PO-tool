@@ -1,4 +1,4 @@
-import { approvalWho } from './approverNames'
+import { approvalWho, stepLabel } from './approverNames'
 
 // Builds the step list PRStatusTimeline.jsx renders on-screen — extracted
 // so src/lib/prApprovalActions.js can build the exact same steps for the
@@ -32,7 +32,7 @@ export function buildGenericSteps(status) {
 export function buildLevelAwareSteps(status, approvals) {
   const isRejected = status === 'rejected'
   const levelSteps = approvals.map(a => ({
-    label: a.approver_name,
+    label: stepLabel(a.approver_name),
     // Who acted, or who it is with / comes next (null when the label alone is right, e.g. Finance).
     who: approvalWho(a),
     state: a.status === 'approved' ? 'done' : a.status === 'rejected' ? 'rejected' : a.status === 'pending' ? 'current' : 'waiting',

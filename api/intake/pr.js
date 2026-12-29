@@ -19,7 +19,7 @@ const PR_MIN = 25000
 function prApprovalLevels() {
   return [
     { level: 1, role: 'fl', label: 'Functional Leader' },
-    { level: 2, role: 'pr_approver', label: 'PR Approver' },
+    { level: 2, role: 'pr_approver', label: 'Finance Team' },
   ]
 }
 function requiredQuotes(amount) {

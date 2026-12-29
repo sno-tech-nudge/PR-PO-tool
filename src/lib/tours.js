@@ -40,7 +40,7 @@ export const PR_TOUR = [
   { anchor: 'pr-allocation', text: 'Step 1 — choose which donor/programme budget this purchase is charged to. Most purchases need one row at 100%; add a second only if the cost is genuinely split.' },
   { anchor: null, text: 'Step 2 — pick an approved vendor, then add each item: what it is, quantity, category and rate, plus tax and the dates. Purchases of ₹25,000 or more need quotes attached.' },
   { anchor: null, text: 'Also in step 2 — attach the required quotes (or explain why there is a single source), and set the payment terms: how much is paid in advance and the credit period for the rest.' },
-  { anchor: null, text: 'Step 3 — a plain-English summary of your request. Check it, then submit. It goes to your Functional Leader first, then the PR Approver, and you’re notified at each stage.' },
+  { anchor: null, text: 'Step 3 — a plain-English summary of your request. Check it, then submit. It goes to your Functional Leader first, then the Finance Team, and you’re notified at each stage.' },
 ]
 
 export const REPORT_TOUR = [

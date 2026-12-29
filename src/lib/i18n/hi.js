@@ -9,6 +9,7 @@ const hi = {
   'Expenses': 'खर्च',
   'My Expenses': 'मेरे खर्च',
   'Report Expense': 'खर्च रिपोर्ट करें',
+  'My expenses': 'मेरे खर्च',
   'Approvals': 'अनुमोदन',
   'Finance': 'वित्त',
   'Advances': 'अग्रिम',

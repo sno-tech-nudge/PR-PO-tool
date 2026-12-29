@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { getDisplayName } from '../../lib/directory'
-import { approvalWho, FINANCE_LABEL } from '../../lib/approverNames'
+import { approvalWho, stepLabel, FINANCE_LABEL } from '../../lib/approverNames'
 
 // Same visual language as VendorStatusModal.jsx (horizontal tracker + a
 // vertical timeline card on the brand accent background) — kept as its own
@@ -46,7 +46,7 @@ function buildSteps(pr, approvals, po) {
       : 'waiting'
     return {
       key: `level-${level}`, label, state,
-      date: a.actioned_at, actor: approvalWho(a) || (state === 'current' ? a.approver_name : null),
+      date: a.actioned_at, actor: approvalWho(a) || (state === 'current' ? stepLabel(a.approver_name) : null),
       role: label, note: a.status === 'rejected' ? pr.rejection_reason : null,
     }
   }
@@ -71,8 +71,8 @@ function buildSteps(pr, approvals, po) {
       ? { key: 'level-1', label: 'Functional Leader', state: 'waiting', date: null, actor: null }
       : levelStep(1, 'Functional Leader'),
     isDraft || (rejectedApproval && rejectedApproval.approver_level === 1)
-      ? { key: 'level-2', label: 'PR Approver', state: 'waiting', date: null, actor: null }
-      : levelStep(2, 'PR Approver'),
+      ? { key: 'level-2', label: FINANCE_LABEL, state: 'waiting', date: null, actor: null }
+      : levelStep(2, FINANCE_LABEL),
     {
       key: 'po', label: po?.status === 'issued' ? 'PO Issued' : po?.status === 'rejected' ? 'PO Rejected' : 'PO / Finance',
       state: isRejected && !po ? 'waiting' : poState,

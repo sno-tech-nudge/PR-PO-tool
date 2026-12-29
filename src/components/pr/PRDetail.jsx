@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { stepLabel } from '../../lib/approverNames'
 import { LocationTag, AllocationPath } from '../shared/LocationTag'
 import { supabase } from '../../lib/supabase'
 import { createPendingPO, approvePRLevel, rejectPRLevel } from '../../lib/prApprovalActions'
@@ -119,7 +120,7 @@ export default function PRDetail({ prId, user, onBack, onEdit, showToast, onView
       supabase.from('pr_approvals').select('*').eq('pr_id', prId).order('approver_level'),
     ])
     setPR(prData)
-    setApprovals(approvData || [])
+    setApprovals((approvData || []).map(r => ({ ...r, approver_name: stepLabel(r.approver_name) })))
     setDelegations(await getActiveDelegationsForDelegate(user))
     if (prData?.linked_expense_report_id) {
       const { data: rep } = await supabase.from('expense_reports').select('id, report_reference, total_amount, status, brand').eq('id', prData.linked_expense_report_id).single()

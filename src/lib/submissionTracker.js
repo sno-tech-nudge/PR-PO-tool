@@ -6,7 +6,7 @@
 //   tone 'settled'   finished in the last TRACKER_RECENT_DAYS days
 //
 // Names follow approverNames.js: Finance steps stay "Finance Team" until someone acts.
-import { approvalWho, personName, FINANCE_LABEL } from './approverNames'
+import { approvalWho, personName, stepLabel, FINANCE_LABEL } from './approverNames'
 import { AUTO_POLICY_NAME } from './approvalEngine'
 
 export const TRACKER_RECENT_DAYS = 30
@@ -33,7 +33,7 @@ const lastActioned = rows => rows.map(r => r.actioned_at).filter(Boolean).sort()
 
 // "With Priya Rao (Functional Leader), waiting 2 days" / "With Finance Team, waiting 3 days"
 function withLine(approval, members, since, now) {
-  const label = approval?.approver_name || FINANCE_LABEL
+  const label = stepLabel(approval?.approver_name) || FINANCE_LABEL
   const who = approvalWho(approval, members)
   const base = who ? `With ${who} (${label})` : `With ${label}`
   const w = waitingText(since, now)

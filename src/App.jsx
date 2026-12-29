@@ -545,7 +545,7 @@ export default function App() {
     // of the page (see expensesTabs below). Finance doesn't file its own expense
     // reports, so it has no Expenses tab; employees get New Expense and My
     // Expenses but no History (see hasHistoryView).
-    ...(role !== 'finance' ? [{ key: 'expenses', label: 'Expenses', icon: '🧾' }] : []),
+    ...(role !== 'finance' ? [{ key: 'expenses', label: 'My expenses', icon: '🧾' }] : []),
     ...(hasApprovalsView ? [{ key: 'approvals', label: 'Approvals', icon: '✓' }] : []),
     ...(canAccessFinance(role)   ? [{ key: 'finance',   label: 'Finance',   icon: '₹' }] : []),
     { key: 'advances', label: 'Advances', icon: '⏱' },
@@ -590,7 +590,7 @@ export default function App() {
   // The views inside the Expenses tab. Each page below it is exactly as it was.
   const expensesTabs = (
     <ViewTabs
-      items={[['capture', 'New Expense'], ['my-expenses', 'Report Expense'], ...(hasHistoryView ? [['history', 'History']] : [])]}
+      items={[['capture', 'New Expense'], ['my-expenses', 'Expense Report'], ...(hasHistoryView ? [['history', 'History']] : [])]}
       value={appScreen}
       onChange={(k) => { if (k === 'capture') handleAddAnother(); else setAppScreen(k) }}
     />
