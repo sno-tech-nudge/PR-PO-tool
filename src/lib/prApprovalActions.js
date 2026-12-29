@@ -7,6 +7,7 @@ import { notifySlack, recordUrl } from './slack'
 import { sendPREmail } from './prEmail'
 import { buildPRTimelineSteps } from './prStatusSteps'
 import { logActivity } from './activityLog'
+import { stepLabel } from './approverNames'
 
 function fmtAmt(n) { return `₹${Number(n || 0).toLocaleString('en-IN')}` }
 
@@ -55,7 +56,8 @@ async function notifyApprover(approvalRow, { type, message, relatedType, related
 // should follow up with createPendingPO() when isFinal is true.
 export async function approvePRLevel({ prId, approvals, user, pr, onBehalfOf }) {
   const now = new Date().toISOString()
-  const currentPending = approvals.find(a => a.status === 'pending')
+  const named = a => a && { ...a, approver_name: stepLabel(a.approver_name) }
+  const currentPending = named(approvals.find(a => a.status === 'pending'))
   if (!currentPending) return { ok: false, error: 'No pending approval level found.' }
 
   await supabase.from('pr_approvals').update({
@@ -72,7 +74,7 @@ export async function approvePRLevel({ prId, approvals, user, pr, onBehalfOf }) 
   // not the stale pre-update snapshot the caller fetched.
   const updatedApprovals = approvals.map(a => (a.id === currentPending.id ? { ...a, status: 'approved' } : a))
 
-  const nextWaiting = approvals.find(a => a.status === 'waiting')
+  const nextWaiting = named(approvals.find(a => a.status === 'waiting'))
   if (nextWaiting) {
     await supabase.from('pr_approvals').update({ status: 'pending' }).eq('id', nextWaiting.id)
     await supabase.from('purchase_requests').update({ status: 'submitted' }).eq('id', prId)

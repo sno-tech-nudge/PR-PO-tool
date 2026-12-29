@@ -29,8 +29,8 @@ function prSteps(pr, approvals, po) {
       ? { key: 'level-1', label: 'Functional Leader', state: 'waiting', date: null }
       : levelStep(1, 'Functional Leader'),
     isDraft || (rejectedApproval && rejectedApproval.approver_level === 1)
-      ? { key: 'level-2', label: 'PR Approver', state: 'waiting', date: null }
-      : levelStep(2, 'PR Approver'),
+      ? { key: 'level-2', label: 'Finance Team', state: 'waiting', date: null }
+      : levelStep(2, 'Finance Team'),
     {
       key: 'po',
       label: po?.status === 'issued' ? 'PO Issued' : po?.status === 'rejected' ? 'PO Rejected' : 'PO / Finance',

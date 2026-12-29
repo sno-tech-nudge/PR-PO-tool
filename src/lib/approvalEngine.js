@@ -5,14 +5,14 @@ import { autoAssignReport } from './assignment'
 import { getApproverEmailsForLevel, getEmailsByRole } from './auth'
 
 // PR approval chain — fixed for every PR regardless of amount:
-// Functional Leader → PR Approver → PO Approver (Finance issues the PO;
+// Functional Leader → Finance Team ("Can approve PRs") → PO Approver (Finance issues the PO;
 // handled as a separate stage in prApprovalActions.js/PODetail.jsx, not a
 // pr_approvals row). `role` here is persisted as pr_approvals.required_role
 // so PRDetail.jsx can gate each level to the matching team_members role.
 export function getPRApprovalLevels() {
   return [
     { level: 1, role: 'fl',          label: 'Functional Leader' },
-    { level: 2, role: 'pr_approver', label: 'PR Approver' },
+    { level: 2, role: 'pr_approver', label: 'Finance Team' },
   ]
 }
 

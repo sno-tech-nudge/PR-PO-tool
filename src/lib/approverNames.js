@@ -14,6 +14,9 @@ import { supabase } from './supabase'
 import { getDisplayName } from './directory'
 
 export const FINANCE_LABEL = 'Finance Team'
+
+// Purchase requests raised before the PR Approver role was retired still carry that name on the step.
+export const stepLabel = label => (label === 'PR Approver' ? FINANCE_LABEL : label)
 export const MAX_NAMES = 3
 
 let roster = null
@@ -87,7 +90,7 @@ export function prStageLabel(pr, members = roster) {
   const approvals = [...(pr.pr_approvals || [])].sort((a, b) => Number(a.approver_level) - Number(b.approver_level))
   const named = a => {
     const who = approvalWho(a, members)
-    return who ? `${a.approver_name} (${who})` : a.approver_name
+    return who ? `${stepLabel(a.approver_name)} (${who})` : stepLabel(a.approver_name)
   }
   if (pr.status === 'rejected') {
     const rejectedAt = approvals.find(a => a.status === 'rejected')

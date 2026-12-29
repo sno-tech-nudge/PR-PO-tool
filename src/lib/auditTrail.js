@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { getDisplayName } from './directory'
+import { stepLabel } from './approverNames'
 
 function fmtDateTime(d) {
   if (!d) return '—'
@@ -165,7 +166,7 @@ async function buildAuditTrailPDF(chain) {
   })
   y += 10
   y = addApprovalRows(doc, left, y, pageBottom, (prApprovals || []).map(a => ({
-    level: a.approver_name || `Level ${a.approver_level}`,
+    level: stepLabel(a.approver_name) || `Level ${a.approver_level}`,
     person: a.approver_email ? getDisplayName(a.approver_email) : '—',
     status: a.status,
     when: fmtDateTime(a.actioned_at),
@@ -212,7 +213,7 @@ async function buildAuditTrailPDF(chain) {
     })
     y += 6
     y = addApprovalRows(doc, left, y, pageBottom, (approvals || []).map(a => ({
-      level: a.approver_name || `Level ${a.approver_level}`,
+      level: stepLabel(a.approver_name) || `Level ${a.approver_level}`,
       person: a.approver_email ? getDisplayName(a.approver_email) : '—',
       status: a.status,
       when: fmtDateTime(a.actioned_at),
