@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { stepLabel } from '../../lib/approverNames'
 import { isAdminLike } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
 import { getDisplayName } from '../../lib/directory'
@@ -46,7 +47,7 @@ function ApprovalTable({ approvals }) {
           const statusColor = a.status === 'approved' ? 'var(--moss-text)' : a.status === 'rejected' ? 'var(--clay-text)' : a.status === 'waiting' ? 'var(--text-muted)' : 'var(--gold-text)'
           return (
             <tr key={i} style={{ borderTop: '1px solid var(--taupe-100)' }}>
-              <td style={{ padding: '8px 10px', fontSize: '12px', color: 'var(--ink)', fontWeight: 600 }}>{a.approver_name || a.approver_level}</td>
+              <td style={{ padding: '8px 10px', fontSize: '12px', color: 'var(--ink)', fontWeight: 600 }}>{stepLabel(a.approver_name) || a.approver_level}</td>
               <td style={{ padding: '8px 10px', fontSize: '11px', color: 'var(--text-muted)' }}>{a.approver_email ? getDisplayName(a.approver_email) : '—'}</td>
               <td style={{ padding: '8px 10px', fontSize: '11px', fontWeight: 600, color: statusColor }}>{a.status?.charAt(0).toUpperCase() + a.status?.slice(1)}</td>
               <td style={{ padding: '8px 10px', fontSize: '12px', color: 'var(--text-muted)' }}>{fmtDateTime(a.actioned_at)}</td>
