@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { createPendingPO, approvePRLevel, rejectPRLevel } from '../../lib/prApprovalActions'
 import { canAccessApprovals, canAccessFinance, canOverrideApprovals, holdsLevelRole, isOwnEmail } from '../../lib/auth'
 import { getDisplayName } from '../../lib/directory'
-import { getActiveDelegationsForDelegate, delegationCovers } from '../../lib/delegation'
+import { getActiveDelegationsForDelegate, delegationCovers, getStandInLine } from '../../lib/delegation'
 import AmountInput from '../shared/AmountInput'
 import VoiceInputButton from '../shared/VoiceInputButton'
 import PRStatusTimeline from './PRStatusTimeline'
@@ -52,6 +52,8 @@ export default function PRDetail({ prId, user, onBack, onEdit, showToast, onView
   // Active out-of-office delegations where this viewer is the delegate — lets
   // them act on an approval level pending for the person they're covering.
   const [delegations, setDelegations] = useState([])
+  // Said to everyone when the named approver being waited on is away.
+  const [standIn, setStandIn] = useState(null)
 
   // Approve / reject — merged in from the former PRApproverView.jsx so a
   // PR's own detail page is the one place everyone (requester, manager,
@@ -122,6 +124,8 @@ export default function PRDetail({ prId, user, onBack, onEdit, showToast, onView
     setPR(prData)
     setApprovals((approvData || []).map(r => ({ ...r, approver_name: stepLabel(r.approver_name) })))
     setDelegations(await getActiveDelegationsForDelegate(user))
+    const waitingOn = prData?.status === 'submitted' && (approvData || []).find(a => a.status === 'pending')?.required_approver_email
+    setStandIn(await getStandInLine(waitingOn || null, user))
     if (prData?.linked_expense_report_id) {
       const { data: rep } = await supabase.from('expense_reports').select('id, report_reference, total_amount, status, brand').eq('id', prData.linked_expense_report_id).single()
       setLinkedReport(rep)
@@ -257,6 +261,11 @@ export default function PRDetail({ prId, user, onBack, onEdit, showToast, onView
           </div>
         </div>
         <PRStatusTimeline status={pr.status} approvals={approvals} />
+        {standIn && (
+          <div style={{ fontSize: '12px', color: 'var(--gold-text)', background: 'var(--gold-bg)', borderRadius: 'var(--radius-sm)', padding: '8px 10px', marginTop: '10px' }}>
+            {standIn}
+          </div>
+        )}
 
         {pr.status === 'rejected' && pr.rejection_reason && (
           <div style={{ background: 'var(--clay-bg)', border: '1px solid var(--clay-border)', borderLeft: '3px solid var(--clay)', borderRadius: 'var(--radius-xs)', padding: '10px 14px', marginTop: '12px' }}>

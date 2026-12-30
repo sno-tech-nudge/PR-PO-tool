@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { getDisplayName } from '../../lib/directory'
 import { approvalWho, stepLabel, FINANCE_LABEL } from '../../lib/approverNames'
+import { getStandInLine } from '../../lib/delegation'
 
 // Same visual language as VendorStatusModal.jsx (horizontal tracker + a
 // vertical timeline card on the brand accent background) — kept as its own
@@ -135,7 +136,7 @@ function HorizontalTracker({ steps }) {
   )
 }
 
-function VerticalTimeline({ pr, steps }) {
+function VerticalTimeline({ pr, steps, standIn }) {
   return (
     <div style={{
       background: 'var(--surface-card)', borderRadius: 'var(--radius-xl)', width: '400px', maxWidth: '100%',
@@ -188,6 +189,9 @@ function VerticalTimeline({ pr, steps }) {
                 {isCurrent && (
                   <div style={{ fontSize: '11px', color: 'var(--gold-text)', marginTop: '2px', fontWeight: 600 }}>Awaiting decision</div>
                 )}
+                {isCurrent && standIn && step.key.startsWith('level-') && (
+                  <div style={{ fontSize: '11px', color: 'var(--gold-text)', marginTop: '2px' }}>{standIn}</div>
+                )}
                 {step.tag && (
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', fontStyle: 'italic' }}>
                     {step.tag}
@@ -210,6 +214,7 @@ function VerticalTimeline({ pr, steps }) {
 export default function PRStatusModal({ pr, onClose, onDelete, deleting }) {
   const [approvals, setApprovals] = useState([])
   const [po, setPO] = useState(null)
+  const [standIn, setStandIn] = useState(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -220,7 +225,10 @@ export default function PRStatusModal({ pr, onClose, onDelete, deleting }) {
         supabase.from('pr_approvals').select('*').eq('pr_id', pr.id).order('approver_level'),
         supabase.from('purchase_orders').select('*').eq('pr_id', pr.id).order('generated_at', { ascending: true }).limit(1).maybeSingle(),
       ])
+      const waitingOn = pr.status === 'submitted' && (approvData || []).find(a => a.status === 'pending')?.required_approver_email
+      const line = await getStandInLine(waitingOn || null)
       if (!cancelled) {
+        setStandIn(line)
         setApprovals(approvData || [])
         setPO(poData || null)
         setLoading(false)
@@ -272,7 +280,7 @@ export default function PRStatusModal({ pr, onClose, onDelete, deleting }) {
 
         {!loading && (
           <div style={{ background: 'var(--action)', padding: '36px 24px', display: 'flex', justifyContent: 'center', borderRadius: '0 0 10px 10px' }}>
-            <VerticalTimeline pr={pr} steps={steps} />
+            <VerticalTimeline pr={pr} steps={steps} standIn={standIn} />
           </div>
         )}
       </div>

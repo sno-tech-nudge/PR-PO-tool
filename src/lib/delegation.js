@@ -48,3 +48,33 @@ export function delegationCovers(delegations, { requiredRole, requiredApproverEm
     return false
   }) || null
 }
+
+// The line people see when the named approver a request is waiting on is away. `rows` are the
+// delegations in force today. Null when nobody is standing in for that person.
+export function standInLine(rows, approverEmail, viewerEmails = []) {
+  const who = String(approverEmail || '').toLowerCase()
+  const covering = (rows || []).filter(d => who && String(d.delegator_email).toLowerCase() === who)
+  if (!covering.length) return null
+  const until = covering.map(d => d.end_date).sort().pop()
+  const mine = new Set(viewerEmails.map(e => String(e).toLowerCase()))
+  const names = [...new Set(covering.map(d => d.delegate_name || d.delegate_email))]
+  const cover = covering.some(d => mine.has(String(d.delegate_email).toLowerCase()))
+    ? 'You are covering.'
+    : `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} covering.`
+  const date = new Date(`${until}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  return `${covering[0].delegator_name || covering[0].delegator_email} is away until ${date}. ${cover}`
+}
+
+// standInLine for one approver, read from the database. Never throws.
+export async function getStandInLine(approverEmail, user) {
+  if (!approverEmail) return null
+  const today = todayStr()
+  const { data, error } = await supabase
+    .from('approval_delegations')
+    .select('delegator_email, delegator_name, delegate_email, delegate_name, end_date')
+    .is('revoked_at', null)
+    .lte('start_date', today)
+    .gte('end_date', today)
+  if (error) { console.error('delegation lookup failed:', error.message); return null }
+  return standInLine(data, approverEmail, user?.ownEmails || [])
+}
